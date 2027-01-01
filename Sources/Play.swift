@@ -29,7 +29,8 @@ extension Pets {
         endGame(cheer: false)
         if user { care(id, joy: 32, rest: -7, bond: 3); a.cared = true }
         if Motion.reduced { set(a, .happy, 2); return }
-        let k = size, d: Double = a.x > (lo + hi) / 2 ? -1 : 1
+        if let l = a.leap { a.x = l.x1; a.leap = nil; a.y = 0; a.vy = 0 }; a.trip = nil
+        let k = size, (lo, hi) = range(a), d: Double = a.x > (lo + hi) / 2 ? -1 : 1
         var g = Game(kind: kind, lead: id, user: user, left: 14)
         switch kind {
         case .ball: g.home = a.x; g.left = 26; toss(&g, d, k)
@@ -40,7 +41,7 @@ extension Pets {
         case .dance: g.left = 8
         case .tag: g.left = 8; g.stage = 0 }
         game = g
-        for b in actors where b === a || kind != .hide && [.idle, .sit, .lie, .walk, .run, .happy].contains(b.act) && (user || kind == .tag) { if user { b.cared = true }; b.roll = 0; b.spin = 0; set(b, .play, 99) }
+        for b in actors where b === a || kind != .hide && b.zone == a.zone && b.leap == nil && [.idle, .sit, .lie, .walk, .run, .happy].contains(b.act) && (user || kind == .tag) { if user { b.cared = true }; b.roll = 0; b.spin = 0; set(b, .play, 99) }
     }
     private func toss(_ g: inout Game, _ d: Double, _ k: Double) { g.stage = 0; g.x = g.home; g.y = 40 * k; g.vx = d * .random(in: 190...330) * k; g.vy = .random(in: 150...210) * k; g.wait = 0 }
     func endGame(cheer: Bool = true) {

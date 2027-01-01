@@ -48,9 +48,14 @@ struct DockLive: Seen {
                 Canvas { g, _ in
                     _ = n
                     if scene { g.scoped { l in l.translateBy(x: x0 - L, y: y); Pen.framed(l, w, h, k) { Pen(g: $0, w: w, h: h, k: k, t: state.time, cursor: state.cursor * w, pull: state.pull, playing: playing, cars: cars, groups: groups, shape: shape, air: $1).draw(th) } } }
-                    if pets { PetLayer.draws &+= 1; for a in p.actors.filter({ $0.zoom < 1.01 }) + p.actors.filter({ $0.zoom >= 1.01 }) { g.scoped { l in l.translateBy(x: -L, y: 0); PetLayer.draw(l, a, p.drawn(a, k)) } } }
+                    if pets { PetLayer.draws &+= 1; let near = p.actors.filter { $0.zone == 0 }; for a in near.filter({ $0.zoom < 1.01 }) + near.filter({ $0.zoom >= 1.01 }) { g.scoped { l in l.translateBy(x: -L, y: 0); PetLayer.draw(l, a, p.drawn(a, k)) } } }
                 }.frame(width: R - L, height: H).offset(x: L)
             }
+            // Con đi dạo ngoài dock vẽ trong khung nhỏ riêng đi theo nó, để khung chính không phải trải hết màn hình.
+            if pets { ForEach(p.actors.filter { $0.zone != 0 }) { a in
+                let q = 130.0, x = (a.x - q).rounded()
+                Canvas { g, _ in _ = n; g.translateBy(x: -x, y: 0); PetLayer.draw(g, a, p.drawn(a, k)) }.frame(width: q * 2, height: H).offset(x: x)
+            } }
             if pets, let g = p.game { ToyLayer(g: g, ground: p.actor(g.lead)?.ground ?? p.ground(state), k: k) }
         }.allowsHitTesting(false).onDock(state)
     }

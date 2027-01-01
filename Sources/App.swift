@@ -540,6 +540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func petTest(_ c: DockController, _ v: NSView, _ ev: (NSEvent.EventType, CGPoint) -> NSEvent, _ check: (String, Bool) -> Void) {
         let p = Pets.shared, st = c.state, m = CGPoint(x: 0, y: -999); func run(_ n: Int) { for _ in 0..<n { p.step(1 / 60, st, mouse: m, inside: false) } }
         guard let a = p.actors.first else { check("có thú trên dock", false); return }
+        Store.shared.config.stroll = false      // bài đi dạo thử riêng ở cuối
         if let d = ProcessInfo.processInfo.environment["BEN_FILM"] { MainActor.assumeIsolated { film(p, st, d) }; return }
         var few = Load(); let up = (0..<3).map { _ in few.feed(cpu: 0.9, hot: false, full: false) }; _ = few.feed(cpu: 0.7, hot: false, full: false); let down = (0..<6).map { _ in few.feed(cpu: 0.3, hot: false, full: false) }
         check("quá tải: vào sau 3 lần, ra sau 6 lần", up == [false, false, true] && down == [false, false, false, false, false, true])
@@ -573,6 +574,18 @@ check("cho ăn thì dock chờ, ăn xong thì thôi", !p.busy)
         run(300); if a.act == .play { p.endGame(cheer: false) }; p.set(a, .walk, 20); a.goal = p.hi; p.hover = a.id; run(90); let hx = a.x, zt = p.drawn(a, st.k), tip = CGPoint(x: a.x, y: a.ground + 45 * zt); let on = p.hit(tip, st.k) === a; run(60)
         check("rê chuột: phóng to, đứng lại", zt > 1.5 && zt * 66 + a.ground < DockController.windowH && on && a.x == hx && p.actors.filter { $0.zoom > 1.01 }.count == 1)
         p.hover = nil; run(90); check("rời chuột: thu về cỡ cũ", a.zoom == 1 && p.hit(tip, st.k) !== a)
+        // Đi dạo: xuống mỗi bên rồi lên lại, không nhảy cóc, chân chạm đúng đất.
+        p.endGame(cheer: false); for b in p.actors { b.act = .idle; b.left = 99 }; Store.shared.config.stroll = true; run(2); var good = true, went: [Int] = []
+        for z in [-1, 0, 1, 0] {
+            let e = p.range(a), right = z == 0 ? a.zone < 0 : z > 0; a.x = right ? e.1 - 60 : e.0 + 60; p.visit(a, z); var ox = a.x, oh = a.ground + a.y, top = 0.0
+            for _ in 0..<4000 where a.zone != z || a.leap != nil { run(1); let h = a.ground + a.y; if abs(a.x - ox) > 9 || abs(h - oh) > 14 || h < 1 { good = false; print("LECH dạo", z, a.x - ox, h - oh) }; if a.leap != nil { top = max(top, h) }; ox = a.x; oh = h }
+            run(1); went.append(a.zone); let r = p.range(a); if a.y != 0 || a.ground != (z == 0 ? p.ground(st) : 2) || a.x < r.0 - 1 || a.x > r.1 + 1 || top < p.ground(st) + 10 { good = false; print("LECH đáp", z, a.y, a.ground, a.x, r, top) }
+            if z != 0, p.hit(CGPoint(x: a.x, y: a.ground + 12), st.k) !== a { good = false; print("LECH bấm", z) }
+        }
+        check("đi dạo hai bên dock rồi về", good && went == [-1, 0, 1, 0])
+        c.hold(a, CGPoint(x: 120, y: 120)); c.letGo(); run(200); check("thả ngoài dock thì ở lại dưới đất", a.zone == -1 && a.ground == 2 && a.y == 0)
+        p.play(a.id, .ball); run(120); check("chơi bóng ngay dưới đất", p.game?.kind == .ball && a.zone == -1 && p.hi < st.x0); p.endGame(cheer: false)
+        Store.shared.config.stroll = false; run(5); check("tắt đi dạo thì về dock", a.zone == 0 && a.ground == p.ground(st))
         let x = p.list[1], food = x.food; p.play(p.list[0].id, .ball); p.turn(x.id, on: false); run(60 * 40)
         check("tắt riêng một con: con đó rời dock, con kia ở lại", p.actors.count == 1 && p.actor(x.id) == nil && p.game == nil && p.mood[x.id] == "Đang ẩn" && p.data(x.id)?.food == food && p.data(p.list[0].id)?.off == false)
         let off = (try? JSONEncoder().encode(p.list)).flatMap { try? JSONDecoder().decode([PetData].self, from: $0) }; check("lưu con đang tắt", off?.map(\.off) == [false, true])

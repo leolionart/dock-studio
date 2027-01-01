@@ -49,6 +49,9 @@ final class PetActor: Identifiable {
     var sink = 0.0, sinkTo = 0.0                      // thụt xuống sau mép dock khi trốn tìm
     var rested = 9.0, home = 0.0                      // giây từ lần nhảy trước, chỗ đứng lúc bắt đầu chơi
     var hearts: [(x: Double, t: Double)] = []
+    var zone = 0                                      // -1 dưới đất bên trái dock, 0 trên dock, 1 bên phải
+    var trip: Int?                                    // đang đi tới mép để nhảy sang vùng này
+    var leap: (x0: Double, x1: Double, from: Double, u: Double)?      // đang nhảy giữa dock và mặt đất
     var eaten = 0.0, placed = false, hungry = false
     var cared = false                                 // người đang chăm, dock chờ xong mới ẩn
     init(_ d: PetData) { id = d.id; kind = d.kind; pose = .make(.stand, d.kind) }
@@ -165,7 +168,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     func feed(_ id: String) {
         guard let a = actor(id), a.act != .eat else { return }
         if game?.lead == id { endGame(cheer: false) }
-        a.eaten = 0; a.cared = true; let r = 40 * scale(a); if a.x + a.turn * r > hi || a.x + a.turn * r < lo { a.turn = -a.turn }      // đồ ăn luôn nằm trên dock
+        a.eaten = 0; a.cared = true; let r = 40 * scale(a), (lo, hi) = range(a); if a.x + a.turn * r > hi || a.x + a.turn * r < lo { a.turn = -a.turn }      // đồ ăn luôn nằm trên dock
         care(id, food: 45, bond: 2); set(a, .eat, 5)
     }
     func nap(_ id: String) { guard let a = actor(id) else { return }; if game?.lead == id { endGame(cheer: false) }; a.cared = false; a.act == .sleep ? set(a, .sit, 3) : set(a, .sleep, 900) }
@@ -176,7 +179,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     func unhold() { game?.user = false; for a in actors where a.act != .held { a.cared = false } }
     /// Dock vừa ẩn hẳn: đưa thú về mặt đất để lần sau hiện ra không thấy nó lơ lửng.
     func rest() { if game != nil { endGame(cheer: false) }; for a in actors where a.act != .held { if a.act == .fall { a.act = .idle; a.left = 1 }; settle(a) } }
-    private func settle(_ a: PetActor) { a.y = 0; a.vy = 0; a.v = 0; a.sq = 0; a.sqv = 0; a.roll = 0; a.spin = 0; a.wind = 0; a.sink = 0; a.sinkTo = 0 }
+    private func settle(_ a: PetActor) { if let l = a.leap { a.x = l.x1; a.leap = nil }; a.trip = nil; a.y = 0; a.vy = 0; a.v = 0; a.sq = 0; a.sqv = 0; a.roll = 0; a.spin = 0; a.wind = 0; a.sink = 0; a.sinkTo = 0 }
     func jump(_ a: PetActor, _ v: Double) { guard a.y == 0, a.vy == 0, a.wind == 0 else { return }; a.lift = v * scale(a).squareRoot(); a.wind = 0.09; a.sqv = -2.2; a.rested = 0 }
     /// Nô có hình đủ các phía nên xoay tròn; con khác lộn vòng.
     func twirl(_ a: PetActor) { if a.kind.turns { a.spin = 0.001 } else { a.roll = 0.001 } }
@@ -184,8 +187,31 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
 
     // MARK: Mỗi khung hình
 
-    @ObservationIgnored private(set) var lo = 0.0
-    @ObservationIgnored private(set) var hi = 1000.0
+    /// Khoảng đi lại của từng vùng: 0 trên dock, -1 và 1 là mặt đất hai bên.
+    @ObservationIgnored private var spans: [Int: (Double, Double)] = [0: (0, 1000)]
+    func range(_ a: PetActor) -> (Double, Double) { spans[a.zone] ?? spans[0]! }
+    /// Trò chơi diễn ra ở vùng của con chơi chính.
+    private var field: (Double, Double) { game.flatMap { actor($0.lead) }.map(range) ?? spans[0]! }
+    var lo: Double { field.0 }
+    var hi: Double { field.1 }
+    private static let floor = 2.0
+    /// Hai bên chỉ tính khi đủ rộng để đi, và chừa phần dock giãn ra lúc rê chuột.
+    private func measure(_ s: DockState) {
+        let k = s.k, w = s.restW > 0 ? s.restW : s.total, x0 = s.restW > 0 ? s.rest0 : s.x0, p = 34 * k
+        spans = [0: (x0 + p, max(x0 + p + 10, x0 + w - p))]
+        guard st.config.stroll, !Motion.reduced else { return }
+        let l = min(x0, s.x0) - p, r = max(x0 + w, s.x0 + s.total) + p
+        if l - p > 80 * k { spans[-1] = (p, l) }; if s.wide - p - r > 80 * k { spans[1] = (r, s.wide - p) }
+    }
+    /// Đang bế thú: ở ngoài dock thì bên dưới nó là mặt đất.
+    func over(_ a: PetActor, _ x: Double, _ s: DockState) { a.leap = nil; a.trip = nil; a.zone = x < s.x0 && spans[-1] != nil ? -1 : x > s.x0 + s.total && spans[1] != nil ? 1 : 0; a.ground = base(a, s) }
+    private func base(_ a: PetActor, _ s: DockState) -> Double { a.zone == 0 ? ground(s) : Pets.floor }
+    /// Đi tới mép rồi nhảy sang vùng `z`.
+    func visit(_ a: PetActor, _ z: Int) { guard z != a.zone, z == 0 || a.zone == 0, spans[z] != nil else { return }; let r = range(a); a.trip = z; a.goal = (z == 0 ? a.zone < 0 : z > 0) ? r.1 : r.0; set(a, abs(a.goal - a.x) > 150 ? .run : .walk, 20) }
+    private func hopOff(_ a: PetActor, _ z: Int) {
+        guard let to = spans[z] else { a.trip = nil; set(a, .idle, 1); return }
+        let right = z == 0 ? a.zone < 0 : z > 0; a.leap = (a.x, right ? to.0 + 6 : to.1 - 6, a.ground, 0); a.zone = z; a.trip = nil; a.sqv = -2.2; set(a, .run, 9)
+    }
     @ObservationIgnored private(set) var size = 1.0          // tỉ lệ của dock
     func scale(_ a: PetActor) -> Double { scale(a, size) }
     func scale(_ a: PetActor, _ k: Double) -> Double { (Breed.all[a.kind]!.size) * 0.95 * k * st.config.petSize * (0.7 + 0.3 * (data(a.id)?.growth ?? 0)) }
@@ -205,32 +231,34 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     func mouth(_ a: PetActor) -> CGPoint { let b = Breed.all[a.kind]!, z = scale(a), u = Critter.unit; return CGPoint(x: a.x + a.turn * (16 - b.mouth.x + 1) * u * z, y: a.y + (b.ground - b.mouth.y + (a.act == .play && a.pose.foldH > 0.5 ? 1 : 0)) * u * z) }
     /// Chỗ trống xa các con khác nhất trong vài chỗ thử.
     func spot(_ a: PetActor) -> Double {
-        let others = actors.filter { $0 !== a }.map { $0.act == .walk || $0.act == .run ? $0.goal : $0.x }
+        let (lo, hi) = range(a), others = actors.filter { $0 !== a && $0.zone == a.zone }.map { $0.act == .walk || $0.act == .run ? $0.goal : $0.x }
         return (0..<8).map { _ in Double.random(in: lo + 4...max(lo + 5, hi - 4)) }.max { q, w in score(q) < score(w) }!
         func score(_ x: Double) -> Double { min(160, others.map { abs($0 - x) }.min() ?? 160) + min(120, abs(x - a.x)) * 0.5 }
     }
-    private func crowded(_ a: PetActor) -> Bool { actors.contains { $0 !== a && abs($0.x - a.x) < 40 * max(scale(a), scale($0)) && $0.act != .walk && $0.act != .run } }
+    private func crowded(_ a: PetActor) -> Bool { actors.contains { $0 !== a && $0.zone == a.zone && abs($0.x - a.x) < 40 * max(scale(a), scale($0)) && $0.act != .walk && $0.act != .run } }
 
     func step(_ dt: Double, _ s: DockState, mouse: CGPoint, inside: Bool) {
         // Giới hạn đi lại theo dock lúc nghỉ, nên dock giãn ra khi rê chuột không kéo thú theo.
-        size = s.k; let w = s.restW > 0 ? s.restW : s.total, x0 = s.restW > 0 ? s.rest0 : s.x0; lo = x0 + 34 * s.k; hi = max(lo + 10, x0 + w - 34 * s.k)
+        size = s.k; measure(s)
         acc += dt; if acc > 30 { let n = acc; acc = 0; for a in actors { edit(a.id) { $0.pass(n, asleep: a.act == .sleep); $0.seen = Date() } }; refresh() }
         // Khung hình trễ thì chia nhỏ bước, để cú nhảy không vọt xa.
         let total = min(dt, 0.1), n = max(1, Int((total / 0.02).rounded(.up)))
         for _ in 0..<n {
-            let m = CGPoint(x: mouse.x, y: mouse.y - ground(s)); stepGame(total / Double(n), m)
+            let m = CGPoint(x: mouse.x, y: mouse.y - (game.flatMap { actor($0.lead) }?.ground ?? ground(s))); stepGame(total / Double(n), m)
             for a in actors { step(a, total / Double(n), s, mouse, inside) }
         }
     }
 
     private func step(_ a: PetActor, _ dt: Double, _ s: DockState, _ mouse: CGPoint, _ inside: Bool) {
-        let b = Breed.all[a.kind]!, z = scale(a), d = data(a.id), base = ground(s)
+        let b = Breed.all[a.kind]!, z = scale(a), d = data(a.id)
+        if spans[a.zone] == nil { a.zone = 0; a.leap = nil; a.trip = nil; a.placed = false }      // hết chỗ hoặc vừa tắt đi dạo: về dock
+        if !a.placed { a.zone = 0 }; let base = base(a, s), (lo, hi) = range(a)
         a.t += dt; a.left -= dt; if a.y == 0 { a.rested += dt }
         if !a.placed { a.placed = true; a.x = spot(a); a.ground = base; a.home = a.x }
         a.hungry = (d?.food ?? 50) < 28
         // Có chuột ở trên thì đứng lại cho xem.
         let big = zoomTo(a); a.zoom += (big - a.zoom) * (1 - exp(-dt * 14)); if Motion.reduced || abs(big - a.zoom) < 0.005 { a.zoom = big }
-        if hover == a.id { if a.act == .walk || a.act == .run { set(a, .idle, 1) } else if [.idle, .sit, .lie].contains(a.act) { a.left = max(a.left, 0.6) } }
+        if hover == a.id, a.leap == nil { if a.act == .walk || a.act == .run { set(a, .idle, 1) } else if [.idle, .sit, .lie].contains(a.act) { a.left = max(a.left, 0.6) } }
         if a.act != .play { a.home = a.x; a.sinkTo = 0 }
 
         var pose = Pose.Kind.stand, want = 0.0, look = 0.03 * sin(a.t * 0.9) + 0.05 * sin(a.t * 0.37 + 1)
@@ -244,9 +272,10 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         case .happy: pose = a.kind.photo && a.manner != 1 && !Motion.reduced ? .stand : .happy
             if a.manner == 1 { look += 0.2 * sin(a.t * 7) } else if a.roll == 0, a.spin == 0, a.left > 0.5, !Motion.reduced { jump(a, 95) }
         case .held, .fall: pose = .held
+        case .walk where a.leap != nil, .run where a.leap != nil: pose = .run
         case .walk, .run:
             let r = a.act == .run, gap = a.goal - a.x; pose = r ? .run : .walk
-            if abs(gap) < 4 { set(a, .idle, 0.4); pose = .stand } else { a.face(gap > 0 ? 1 : -1, 0); want = (gap > 0 ? 1 : -1) * (r ? 2.5 : 1) * min(1, abs(gap) / (r ? 60 : 22) + 0.3) }
+            if abs(gap) < 4 { if let z = a.trip { hopOff(a, z); pose = .run } else { set(a, .idle, 0.4); pose = .stand } } else { a.face(gap > 0 ? 1 : -1, 0); want = (gap > 0 ? 1 : -1) * (r ? 2.5 : 1) * min(1, abs(gap) / (r ? 60 : 22) + 0.3) }
         case .play: if let g = game { (pose, want) = act(a, g); look += g.kind == .wand || g.kind == .butterfly || g.kind == .bubbles ? 0.2 : 0 }
         }
         // Nhìn theo chuột khi chuột ở gần. Quay người thì từ từ, mỗi lần cách nhau hơn một giây.
@@ -258,7 +287,15 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         // Tăng giảm tốc từ từ, và quay xong mới bước.
         let swing = dt * 2 / (a.kind.turns ? 0.4 : 0.28); a.face += (a.turn - a.face).clamped(-swing, swing); if Motion.reduced { a.face = a.turn }
         let ready = abs(a.face - a.turn) < 0.7, air = a.y > 0
-        if a.act != .held {
+        let fly = a.leap != nil
+        if var l = a.leap {
+            // Một cung cong từ mép này sang mép kia; `y` luôn tính từ chỗ thấp hơn nên không âm.
+            l.u = min(1, l.u + dt / 0.66); a.leap = l; let u = l.u, top = max(l.from, base) + 26 * s.k, c = (top - l.from).squareRoot() / ((top - l.from).squareRoot() + (top - base).squareRoot())
+            let h = top - (top - l.from) * pow((u - c) / c, 2)       // `c` là lúc lên tới đỉnh, qua khỏi góc dock
+            a.x = l.x0 + (l.x1 - l.x0) * u; a.v = 0; a.lift = 165; a.vy = 165 * (u < c ? 1 - u / c : (c - u) / (1 - c)); a.wind = 0
+            a.ground = min(l.from, base); a.y = max(0, h - a.ground)
+            if u >= 1 { a.leap = nil; a.ground = base; a.y = 0; a.vy = 0; a.sqv = -3.4; a.rested = 0; if a.act == .run { a.goal = spot(a); set(a, .walk, 20) } }
+        } else if a.act != .held {
             let vt = ready || air ? want * b.speed * z : 0
             if !air || a.act == .play { a.v += (vt - a.v) * (1 - exp(-dt * (air ? 2 : vt == 0 ? 14 : 8))) }
             if abs(a.v) < 0.4, vt == 0 { a.v = 0 }
@@ -275,11 +312,13 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         } else { a.v = 0 }
 
         // Bật, rơi, đáp
+        if !fly {
         a.ground += (base - a.ground) * (1 - exp(-dt * 20)); if abs(base - a.ground) < 0.05 { a.ground = base }
         if a.wind > 0 { a.wind -= dt; if a.act == .held || a.act == .fall { a.wind = 0 } else if a.wind <= 0 { a.wind = 0; a.vy = a.lift; a.sqv = 3; a.rested = 0 } }
         if a.act != .held {
             if a.y > 0 || a.vy > 0 { a.vy -= 560 * dt; a.y += a.vy * dt; if a.y <= 0 { a.sqv = max(-4.5, a.vy / 60); a.y = 0; a.vy = 0; if a.act == .fall { set(a, .idle, 1) } } }
             else if a.act == .fall { set(a, .idle, 1) }
+        }
         }
         a.sqv += (-a.sq * 420 - a.sqv * 22) * dt; a.sq = (a.sq + a.sqv * dt).clamped(-0.26, 0.2)
         if a.roll > 0 { a.roll += dt / (a.y > 0 ? 0.62 : 0.85); if a.roll >= 1 { a.roll = 0 } }
@@ -297,15 +336,19 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         }
         for i in a.hearts.indices { a.hearts[i].t += dt }; a.hearts.removeAll { $0.t > 1.5 }
 
-        guard a.left <= 0, a.act != .held, a.act != .fall, a.act != .play, a.y == 0 else { return }
+        guard a.left <= 0, a.act != .held, a.act != .fall, a.act != .play, a.y == 0, a.leap == nil else { return }
         a.cared = false
         // Chọn việc tiếp theo
         let hour = River.hour, night = hour >= 23 || hour < 5.5, rest = d?.rest ?? 60, tired = rest < 22 || (night && rest < 96) || Focus.shared.active || nap
         if a.act == .sleep && !tired && rest > 85 || a.act == .sleep && a.left < -1 && !tired { set(a, .sit, 3); return }
         if a.act == .walk || a.act == .run { a.left = 6; return }
+        a.trip = nil
         if crowded(a), a.act != .sleep, !nap { a.goal = spot(a); set(a, .walk, 20); return }       // đứng chồng lên bạn thì đi chỗ khác
         if tired { set(a, a.act == .lie || a.act == .sleep ? .sleep : .lie, a.act == .lie ? 120 : 2.5); return }
-        if inside, Double.random(in: 0...1) < 0.2, abs(mouse.x - a.x) > 120 { a.goal = (mouse.x + (a.x < mouse.x ? -60 : 60)).clamped(lo, hi); set(a, .run, 9); return }
+        if inside, a.zone == 0, Double.random(in: 0...1) < 0.2, abs(mouse.x - a.x) > 120 { a.goal = (mouse.x + (a.x < mouse.x ? -60 : 60)).clamped(lo, hi); set(a, .run, 9); return }
+        // Thỉnh thoảng xuống đất đi dạo; đi một lúc thì về.
+        if a.zone != 0 { if Double.random(in: 0...1) < 0.22 { visit(a, 0); return } }
+        else if let z = spans.keys.filter({ $0 != 0 }).min(by: { abs(a.x - ($0 < 0 ? lo : hi)) < abs(a.x - ($1 < 0 ? lo : hi)) }), Double.random(in: 0...1) < 0.14 { visit(a, z); return }
         switch Double.random(in: 0...1) {
         case ..<0.36: let q = (a.x + Double.random(in: 90...360) * (Bool.random() ? 1 : -1)).clamped(lo + 4, hi - 4); a.goal = abs(q - a.x) > 60 ? q : spot(a); set(a, .walk, 20)
         case ..<0.42: a.goal = spot(a); set(a, .run, 9)

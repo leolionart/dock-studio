@@ -67,6 +67,7 @@ struct LookTab: Seen {
                 Toggle("Phóng to khi rê chuột", isOn: $s.config.magnifyOn)
                 if s.config.magnifyOn { LabeledContent("Mức phóng to") { HStack { Slider(value: $s.config.magnify, in: 1.1...2); Text("\(Int(s.config.magnify * 100))%").monospacedDigit().frame(width: 48, alignment: .trailing) } } }
                 Toggle("Hiện thú nuôi trên dock", isOn: Binding(get: { !Pets.shared.hidden }, set: { Pets.shared.hidden = !$0 }))
+                Toggle(isOn: $s.config.stroll) { Text("Thú đi dạo hai bên dock"); Text("Thỉnh thoảng nhảy xuống đi sát mép dưới màn hình rồi nhảy lên lại. Kéo thả thú ra đó cũng được.") }
                 Picker(selection: $s.config.strain) { ForEach(Strain.allCases, id: \.self) { Text($0.title).tag($0) } } label: { Text("Khi máy quá tải"); Text("CPU bận trên 85% suốt 15 giây, máy nóng hoặc sắp hết bộ nhớ. Máy nhẹ lại thì thú trở lại như cũ.") }
                 Toggle("Hiện tên khi rê chuột", isOn: $s.config.showLabels)
             } footer: { Text("Nếu dock dài hơn màn hình, Dock Studio tự thu nhỏ biểu tượng cho vừa.") }

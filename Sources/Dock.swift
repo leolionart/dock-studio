@@ -525,7 +525,7 @@ final class DockController: NSObject {
     }
     func hold(_ a: PetActor, _ q: CGPoint) {
         if holding == nil { if Pets.shared.game?.lead == a.id { Pets.shared.endGame(cheer: false) }; holding = a; a.cared = true; a.roll = 0; a.sink = 0; a.sinkTo = 0; Pets.shared.set(a, .held, 999); state.petHover = nil; Pets.shared.hover = nil }
-        let g = Pets.shared.ground(state); if abs(q.x - a.x) > 2 { a.face(q.x > a.x ? 1 : -1, 0.25) }; a.x = q.x; a.ground = g; a.y = max(0, q.y - g - 34 * Pets.shared.scale(a, state.k)); wake()
+        Pets.shared.over(a, q.x, state); let g = a.ground; if abs(q.x - a.x) > 2 { a.face(q.x > a.x ? 1 : -1, 0.25) }; a.x = q.x; a.y = max(0, q.y - g - 34 * Pets.shared.scale(a, state.k)); wake()
     }
     func letGo() { guard let a = holding else { return }; holding = nil; a.vy = 0; Pets.shared.set(a, .fall, 9); pointer(NSEvent.mouseLocation); wake() }
 
@@ -603,7 +603,7 @@ final class DockContainer: NSView {
     private var down: (slot: Slot?, at: CGPoint)?
     private var scroll = 0.0, moving = false
     private var pet: (a: PetActor, at: CGPoint)?
-    private func petAt(_ p: CGPoint) -> PetActor? { c.state.primary && p.y > DockController.margin + c.state.height - 4 && c.state.hovered == nil ? Pets.shared.hit(p, c.state.k) : nil }
+    private func petAt(_ p: CGPoint) -> PetActor? { c.state.primary && c.state.hovered == nil ? Pets.shared.hit(p, c.state.k).flatMap { $0.zone != 0 || p.y > DockController.margin + c.state.height - 4 ? $0 : nil } : nil }
     init(controller: DockController) {
         c = controller; super.init(frame: .zero)
         func host(_ v: some View) { let h = NSHostingView(rootView: v); h.autoresizingMask = [.width, .height]; h.frame = bounds; h.loose(); addSubview(h) }

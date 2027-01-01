@@ -138,6 +138,10 @@ Cài đặt, mục Tiện ích: kéo thẻ xuống dock để thêm, kéo trên 
 
 `Sources/Quota.swift`. Codex: `codex app-server`, gọi `account/rateLimits/read`. Claude: `claude -p /usage --output-format json`, đọc các dòng "Current session" và "Current week"; đây là chữ cho người đọc nên có thể đổi theo bản Claude Code. Không đọc file đăng nhập hay Keychain. Hỏi mười phút một lần khi thẻ ở trên dock. `BEN_QUOTA=1` dùng số mẫu.
 
+## Đi dạo hai bên dock
+
+`PetActor.zone` cho biết thú ở đâu: 0 trên dock, -1 và 1 là mặt đất bên trái, bên phải. `Pets.measure` tính khoảng đi lại của từng vùng; bên nào hẹp quá thì không có. Muốn biết giới hạn của một con thì dùng `range(a)`; `lo`, `hi` là vùng của trò đang chơi. `visit` cho thú đi tới mép rồi nhảy, `leap` là cú nhảy theo cung định sẵn nên bỏ qua trọng lực. Thú ngoài dock vẽ trong khung nhỏ riêng ở `DockLive`, khung chính không phải trải hết màn hình.
+
 ## Nhịp vẽ và quá tải
 
 Khi chỉ có thú cử động, `DockController.step` lấy số hình mỗi giây từ `Pets.rate`. Thêm động tác mới cần mượt thì thêm vào điều kiện `moving` ở đó. Cảnh động, rê chuột và dock đang ẩn hiện vẫn theo nhịp cũ.
