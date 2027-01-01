@@ -1,11 +1,14 @@
 # Nhật ký cập nhật
 
-Bản mới nhất ở trên cùng. Tải tại [trang phát hành](https://github.com/kiichingo/dock-studio/releases).
+Bản mới nhất ở trên cùng. Tải tại [trang phát hành](https://github.com/leolionart/dock-studio/releases).
 
-## Chưa phát hành
+## 1.3.0 (01/01/2027)
 
 - Thêm Nô, bé Chow Chow đen: đi, chạy, ngồi nghiêng đầu, xin ăn, ngửa bụng khi được vuốt ve, ngủ phồng bong bóng mũi, giận dỗi khi lâu không được chơi.
-- Thêm mèo mướp xám, mèo Anh lông ngắn và mèo đen.
+- Nô đi, chạy, nhảy, quay người bằng khung vẽ thật nên chuyển động mượt. Vuốt ve thì Nô nhảy cẫng, ngửa bụng hoặc xoay tròn một vòng.
+- Các con thú khác quay người mềm hơn, nhún lấy đà trước khi nhảy, ngửa và chúi người khi đang bay.
+- Thêm ba mèo vẽ bằng hình thật: Mèo đen, Mèo Anh lông bạc và Mèo áo hoa. Đi, chạy, nhảy mượt; ngồi lâu thì liếm chân, vẫy tay, vươn vai; có dáng ăn, ngủ cuộn tròn, ngửa bụng và giận dỗi.
+- Cập nhật ngay trong app từ kho này: tải, đối chiếu mã SHA-256 và chữ ký, thay app rồi tự mở lại, có hiện phần trăm đã tải. Thêm mục Kiểm tra cập nhật trong menu.
 - Rê chuột vào con thú thì nó đứng lại và phóng to.
 - Bật tắt riêng từng con thú, trong bảng thú hoặc menu chuột phải. Con đang tắt không đói hay buồn thêm. Nuôi được tám con thay vì ba.
 - Tiện ích tự nạp: mỗi tệp JSON hoặc script trong thư mục `widgets` là một thẻ trên dock.

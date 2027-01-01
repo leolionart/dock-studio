@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Tách Nô (Chow Chow đen) từ bảng minh hoạ thành các mảnh PNG nền trong suốt.
 Dùng: python tools/no.py <bảng minh hoạ> Assets/pets    (cần pillow, numpy, scipy)
-Mỗi mảnh nằm trong khung 48x48 đơn vị, góc trên trái ở (-8, -12), 12 điểm ảnh một đơn vị; mặt hướng trái, đất ở y = 29.6."""
+Mỗi mảnh nằm trong khung 48x48 đơn vị, góc trên trái ở (-8, -12), 12 điểm ảnh một đơn vị; mặt hướng trái, đất ở y = 29.6.
+Đây là các dáng đứng yên; khung đi, chạy, nhảy, xoay nằm ở tools/no_khung.py."""
 import sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
 K, SIDE, OX, OY, GROUND = 12, 48, -8, -12, 29.6
@@ -27,12 +28,6 @@ def cut(x0, y0, x1, y1):
 
 
 def img(a): return Image.fromarray(np.clip(a, 0, 255).astype('uint8'), 'RGBA')
-
-
-def mask(shape, pts, blur=0.0):
-    m = Image.new('L', (shape[1] * 4, shape[0] * 4)); ImageDraw.Draw(m).polygon([(x * 4, y * 4) for x, y in pts], fill=255)
-    m = m.resize((shape[1], shape[0]), Image.LANCZOS)
-    return np.asarray(m.filter(ImageFilter.GaussianBlur(blur)) if blur else m) / 255
 
 
 def shut(a, eyes):
@@ -77,26 +72,3 @@ whole('beg2', cut(1500, 32, 1786, 432), 11.6)
 whole('sulk', cut(12, 585, 297, 935), 10.4)
 whole('tilt', cut(612, 575, 896, 935), 11.6, eyes=[(107, 119, 8.6, -0.35), (172, 92.5, 8.6, -0.35)])
 whole('sit', cut(902, 575, 1186, 935), 11.6, eyes=[(104, 103, 8.6, 0), (172, 99, 8.6, 0)])
-
-# Con rối để đứng, đi, chạy: đầu, thân, chân. Toạ độ dưới đây tính trong ô 07, đo trên ảnh phóng ba lần.
-a = cut(1210, 570, 1496, 935); sh = a.shape; T = lambda q: [(x / 3, y / 3) for x, y in q]
-headp = T([(250, 215), (420, 180), (600, 140), (720, 150), (840, 440), (775, 600), (715, 660), (640, 685), (560, 685), (470, 660), (395, 615), (335, 545), (300, 470), (283, 400), (290, 320), (250, 270)])
-m = mask(sh, headp, 1.2); head = a.copy(); head[..., 3] *= m
-at = (2.5 - (sh[1] - 800 / 3) / 9, 0.6 - 165 / 27)
-save('head', head, 9, *at, True); save('head-shut', shut(head, [(171, 126.5, 8.6, 0.1), (225, 122.5, 6.4, 0.1)]), 9, *at, True)
-keep = mask(sh, T([(60, 380), (300, 380), (780, 380), (770, 600), (735, 700), (690, 760), (600, 812), (500, 838), (400, 846), (300, 836), (240, 822), (170, 836), (110, 800), (80, 740)]), 1.0)
-body = a.copy(); m = m * a[..., 3] / 255; core = nd.binary_opening(nd.binary_erosion(m > 0.5, iterations=16), iterations=22); soft = nd.gaussian_filter(core.astype(float), 2)[..., None]
-fur = np.array([40, 40, 43.0]); body[..., :3] = body[..., :3] * (1 - soft) + fur * soft
-body[..., 3] *= keep * np.where((m > 0.5) & ~core, 0, 1)
-body[..., 3] = np.where((m > 0.5), 255 * core, body[..., 3])
-# khe giữa lõi và cổ lấp bằng màu lông để đầu xoay không lộ nền
-gap = nd.binary_closing((body[..., 3] > 128), iterations=14) & (a[..., 3] > 200) & (keep > 0.5) & (body[..., 3] < 200); body[gap, :3] = fur; body[gap, 3] = 255
-# bỏ các sợi mảnh còn sót ở gáy
-body[..., 3] *= nd.gaussian_filter(nd.binary_dilation(nd.binary_opening(body[..., 3] > 128, iterations=5), iterations=1).astype(float), 0.6)
-save('body', body, 9, *at, True)
-b = cut(612, 575, 896, 935); ox = 610 - 612; oy = 570 - 575
-legp = [((x - 870) / 3 + ox, y / 3 + oy) for x, y in [(1085, 800), (1275, 800), (1290, 950), (1288, 1085), (1105, 1085), (1108, 980)]]
-leg = b.copy(); fade = np.clip((np.arange(b.shape[0]) - (820 / 3 + oy)) / 22, 0, 1)[:, None]; leg[..., 3] *= mask(b.shape, legp, 0.8) * fade
-cx, bot = (1197 - 870) / 3 + ox, 1076 / 3 + oy; u = 10.4
-save('leg', leg, u, 16 - cx / u, 12.4 - bot / u)      # tâm chân ở x = 16, khớp ở y = 4, bàn chân chạm y = 12.4
-far = b.copy(); far[..., 3] *= mask(b.shape, [(cx + dx, bot - dy) for dx, dy in [(-29, -4), (-30, 40), (-24, 62), (-12, 78), (4, 82), (18, 74), (26, 58), (29, 40), (31, -4)]], 1.5); far[..., :3] *= 0.62; save('legfar', far, u, 16 - cx / u, 12.4 - bot / u)

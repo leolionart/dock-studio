@@ -90,7 +90,7 @@ struct AskView: Seen {
             HStack(spacing: 10) {
                 Button("Xem trên GitHub") { if let p = u.release?.page { NSWorkspace.shared.open(p) } }.buttonStyle(.link)
                 Spacer()
-                if busy { ProgressView().controlSize(.small); Text("Đang cài").font(.system(size: 12.5)).foregroundStyle(.secondary) }
+                if busy { ProgressView().controlSize(.small); Text(u.step == .loading ? "Đang tải \(Int(u.part * 100))%" : "Đang cài").monospacedDigit().font(.system(size: 12.5)).foregroundStyle(.secondary) }
                 Button("Để sau") { AskWindow.shared.close() }.keyboardShortcut(.cancelAction)
                 Button(u.canInstall ? (failed == nil ? "Cập nhật ngay" : "Thử lại") : "Mở trang tải") { go() }.keyboardShortcut(.defaultAction).disabled(busy)
             }.controlSize(.large)

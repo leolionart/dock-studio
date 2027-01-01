@@ -517,9 +517,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         round(0)
     }
+    /// Quay phim thử: từng con đứng, đi, chạy, quay lại, nhảy, xoay, lăn ở 60 khung một giây, ghi mỗi khung một PNG vào thư mục `d` để soi chuyển động.
+    @MainActor private func film(_ p: Pets, _ st: DockState, _ d: String) {
+        let kind = ProcessInfo.processInfo.environment["BEN_FILM_KIND"].flatMap(PetKind.init) ?? .chow; p.adopt(kind); let a = p.actors.last!, z = 2.0; var n = 0, x0 = 0.0
+        func roll(_ k: Int, _ f: (Int) -> Void = { _ in }) { for i in 0..<k { f(i); p.step(1 / 60, st, mouse: CGPoint(x: 0, y: -999), inside: false)
+            let v = Canvas { g, _ in g.translateBy(x: 100 + (a.x - x0) * z / p.scale(a), y: 210 - a.y * z / p.scale(a)); g.scaleBy(x: z, y: z); PetLayer.paint(g, a, z) }.frame(width: 900, height: 220).background(Color(hex: 0xB9C7CC))
+            if let c = Snap(v, 1).cgImage { try? NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: String(format: "%@/%04d.png", d, n))) }; n += 1 } }
+        p.step(1 / 60, st, mouse: CGPoint(x: 0, y: -999), inside: false); a.x = p.lo + 20; a.turn = 1; a.face = 1; a.hearts = []; p.set(a, .idle, 99); x0 = a.x; roll(20)
+        a.goal = a.x + 90; p.set(a, .walk, 99); roll(130); a.goal = a.x + 210; p.set(a, .run, 99); roll(120)
+        a.goal = a.x - 150; p.set(a, .run, 99); roll(100); p.set(a, .idle, 99); a.turn = 1; roll(40)
+        p.jump(a, 165); roll(60); p.twirl(a); roll(75); print("phim: \(n) khung")
+    }
     private func petTest(_ c: DockController, _ v: NSView, _ ev: (NSEvent.EventType, CGPoint) -> NSEvent, _ check: (String, Bool) -> Void) {
         let p = Pets.shared, st = c.state, m = CGPoint(x: 0, y: -999); func run(_ n: Int) { for _ in 0..<n { p.step(1 / 60, st, mouse: m, inside: false) } }
         guard let a = p.actors.first else { check("có thú trên dock", false); return }
+        if let d = ProcessInfo.processInfo.environment["BEN_FILM"] { MainActor.assumeIsolated { film(p, st, d) }; return }
         check("có thú trên dock", p.list.count == 1); run(5); func mid() -> CGPoint { CGPoint(x: a.x, y: a.ground + a.y + 18 * p.scale(a, st.k)) }
         let bond = p.list[0].bond; var q = mid(); v.mouseDown(with: ev(.leftMouseDown, q)); v.mouseUp(with: ev(.leftMouseUp, q)); check("bấm để vuốt ve", p.list[0].bond > bond && a.act == .happy); run(150)
         q = mid(); v.mouseDown(with: ev(.leftMouseDown, q)); v.mouseDragged(with: ev(.leftMouseDragged, CGPoint(x: q.x + 120, y: q.y + 90))); check("nhấc lên", a.act == .held && a.y > 40)
@@ -556,7 +568,16 @@ check("cho ăn thì dock chờ, ăn xong thì thôi", !p.busy)
         for k in PetKind.allCases { p.adopt(k) }; check("nuôi tối đa \(Pets.limit) con", p.list.count == Pets.limit && p.actors.count == Pets.limit); run(2); check("đủ đàn đi lại không giật", watch(60 * 60).ok)
         let no = PetData(kind: .chow, name: "Nô"), raw = (try? JSONEncoder().encode(no)) ?? Data(), o = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
         check("Nô: lưu rồi đọc lại đúng, bản gốc đọc thành Corgi", (try? JSONDecoder().decode(PetData.self, from: raw)) == no && o?["kind"] as? String == "corgi")
-        check("Nô: đủ mảnh hình", ["head", "head-shut", "body", "leg", "legfar", "sit", "sit-shut", "tilt", "tilt-shut", "sulk", "sleep", "beg", "beg2", "belly", "belly2"].allSatisfy { PetArt.get(.chow, $0, 3) != nil })
+        for q in p.list.dropFirst() { p.release(q.id) }; p.release(p.list[0].id); p.adopt(.chow); let w = p.actors[0]; var seen = Set<String>(); func go(_ n: Int) { for _ in 0..<n { w.left = 9; run(1); seen.insert(w.clip.trimmingCharacters(in: .decimalDigits)) } }
+        p.set(w, .idle, 9); go(40); w.turn = -w.turn; go(30); let quay = seen.contains("turn") && !seen.contains("rear") && w.face == w.turn; p.twirl(w); go(70); let xoay = seen.contains("rear") && w.spin == 0; p.jump(w, 165); go(70)
+        check("Nô: quay người, xoay tròn, nhảy bằng khung vẽ rồi về dáng đứng", quay && xoay && seen.contains("jump") && w.y == 0 && w.clip.hasPrefix("stand"))
+        check("Nô: đủ mảnh hình", (PetArt.motion(.chow) + ["stand", "stand-shut", "lie", "lie-shut", "sit", "sit-shut", "tilt", "tilt-shut", "sulk", "sleep", "beg", "beg2", "belly", "belly2"]).allSatisfy { PetArt.get(.chow, $0, 3) != nil })
+        for (k, n) in [(PetKind.black, "Mực"), (.british, "Bơ"), (.gray, "Su")] {
+            check("\(n): đủ mảnh hình", (PetArt.motion(k) + ["stand", "stand-shut", "lie", "lie-shut", "sit", "sit-shut", "sulk", "sleep", "eat", "belly", "lick", "wave", "stretch"]).allSatisfy { PetArt.get(k, $0, 3) != nil })
+            p.release(p.list[0].id); p.adopt(k); let a = p.actors[0]; seen = []; func go(_ n: Int) { for _ in 0..<n { a.left = 9; run(1); seen.insert(a.clip.trimmingCharacters(in: .decimalDigits)) } }
+            p.set(a, .idle, 9); go(40); a.turn = -a.turn; go(30); p.jump(a, 165); go(70); let dung = a.y == 0 && a.clip.hasPrefix("stand"); a.goal = a.x + (a.x < (p.lo + p.hi) / 2 ? 200 : -200); p.set(a, .run, 9); go(40); p.set(a, .walk, 9); go(60)
+            check("\(n): đi, chạy, nhảy bằng khung, quay người không dùng hình xoay", dung && a.face == a.turn && seen.isSuperset(of: ["jump", "run", "walk"]) && !seen.contains("turn") && !seen.contains("rear"))
+        }
     }
     /// Quay thử đúng vùng dock trong ba giây, không thu tiếng.
     private func recTest() {
@@ -593,6 +614,7 @@ extension AppDelegate: NSMenuDelegate {
         m.addItem(.separator())
         if !Pets.shared.list.isEmpty { Pets.shared.menu(into: m); m.addItem(.separator()) }
         if Updater.shared.step == .found || Updater.shared.step == .ready { m.act("Có bản \(Updater.shared.release?.version ?? "")…", "arrow.down.circle") { AskWindow.shared.show(front: true) } }
+        else { m.act("Kiểm tra cập nhật…", "arrow.down.circle") { self.openSettings(.general); Task { @MainActor in await Updater.shared.look() } } }
         m.act("Cài đặt…", "gearshape") { self.openSettings() }.keyEquivalent = ","
         m.act("Thoát Dock Studio", "power") { NSApp.terminate(nil) }.keyEquivalent = "q"
     }

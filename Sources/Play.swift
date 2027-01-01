@@ -40,7 +40,7 @@ extension Pets {
         case .dance: g.left = 8
         case .tag: g.left = 8; g.stage = 0 }
         game = g
-        for b in actors where b === a || kind != .hide && [.idle, .sit, .lie, .walk, .run, .happy].contains(b.act) && (user || kind == .tag) { if user { b.cared = true }; b.roll = 0; set(b, .play, 99) }
+        for b in actors where b === a || kind != .hide && [.idle, .sit, .lie, .walk, .run, .happy].contains(b.act) && (user || kind == .tag) { if user { b.cared = true }; b.roll = 0; b.spin = 0; set(b, .play, 99) }
     }
     private func toss(_ g: inout Game, _ d: Double, _ k: Double) { g.stage = 0; g.x = g.home; g.y = 40 * k; g.vx = d * .random(in: 190...330) * k; g.vy = .random(in: 150...210) * k; g.wait = 0 }
     func endGame(cheer: Bool = true) {
@@ -103,7 +103,7 @@ extension Pets {
             else if g.stage == 2, g.wait < 0 { if g.round >= 4 { a.sinkTo = 0; jump(a, 190); game = g; endGame(); return }; g.stage = 0 }
         case .dance:
             let beat = Int(g.t / 0.48); if beat != g.stage { g.stage = beat
-                for (i, b) in actors.enumerated() where b.act == .play { if beat % 8 == 7 { jump(b, 185); b.roll = 0.001 } else { jump(b, (beat + i) % 2 == 0 ? 95 : 60) }; if beat % 4 == 0 { b.turn = -b.turn }; if (beat + i) % 2 == 0 { g.made += 1; g.notes.append(Note(id: g.made, x: b.x + .random(in: -16...16) * k, y: 50 * scale(b))) } } }
+                for (i, b) in actors.enumerated() where b.act == .play { if beat % 8 == 7 { jump(b, 185); twirl(b) } else { jump(b, (beat + i) % 2 == 0 ? 95 : 60) }; if beat % 4 == 0 { b.turn = -b.turn }; if (beat + i) % 2 == 0 { g.made += 1; g.notes.append(Note(id: g.made, x: b.x + .random(in: -16...16) * k, y: 50 * scale(b))) } } }
             for i in g.notes.indices { g.notes[i].t += dt; g.notes[i].y += 24 * k * dt }; g.notes.removeAll { $0.t > 1.5 }
         case .tag:
             let q = actors.filter { $0.act == .play }; if q.count < 2 { game = g; endGame(cheer: false); return }

@@ -42,6 +42,9 @@ final class PetActor: Identifiable {
     var pose: Pose, t = Double.random(in: 0...60), phase = 0.0, look = 0.0, blink = 3.0, wag = 0.3
     var sq = 0.0, sqv = 0.0                           // co giãn thân khi bật và đáp
     var roll = 0.0                                    // lộn vòng, 0 tới 1
+    var spin = 0.0                                    // Nô xoay tròn tại chỗ, 0 tới 1
+    var wind = 0.0, lift = 0.0                        // lấy đà còn bao lâu, rồi bật với vận tốc nào
+    var clip = "", was: String?, fade = 1.0           // khung đang chiếu của Nô, và khung cũ đang mờ dần
     var zoom = 1.0                                    // phóng to khi rê chuột, chỉ đổi hình vẽ chứ không đổi bước đi
     var sink = 0.0, sinkTo = 0.0                      // thụt xuống sau mép dock khi trốn tìm
     var rested = 9.0, home = 0.0                      // giây từ lần nhảy trước, chỗ đứng lúc bắt đầu chơi
@@ -51,6 +54,27 @@ final class PetActor: Identifiable {
     init(_ d: PetData) { id = d.id; kind = d.kind; pose = .make(.stand, d.kind) }
     /// Quay mặt, nhưng không quay lại ngay để khỏi lắc qua lắc lại.
     func face(_ d: Double, _ wait: Double) { if d != turn, t - turned > wait { turn = d; turned = t } }
+}
+extension PetActor {
+    /// Góc quay người: 0 nhìn sang phải, nửa vòng là sang trái, giữa chừng thì quay mặt ra ngoài. Đầu và cuối chậm, giữa nhanh.
+    private var angle: Double {
+        let u = (1 - face) / 2, e = u * u * (3 - 2 * u), s = spin * spin * (3 - 2 * spin); return .pi * e + 2 * .pi * s * turn
+    }
+    /// Chỉ Nô có hình xoay, và chỉ khi đang đứng.
+    private var still: Bool { !kind.turns || pose.whole.sum() >= 0.5 || pose.drop > 1.7 }
+    /// Bề ngang khi lật hình. Con có hình xoay thật chỉ cần đổi phía; con khác thì hẹp lại rồi nở ra.
+    var width: Double { let c = cos(angle), w = !kind.photo ? max(0.5, abs(c)) : still ? 0.8 + 0.2 * abs(c) : 1; return c < 0 ? -w : w }
+    /// Hơi nhấc người lúc quay, cho những con chỉ lật hình.
+    var turnLift: Double { still && y == 0 ? 2.4 * (1 - pow(cos(angle), 2)) : 0 }
+    /// Đang bay thì ngửa lên lúc bật, chúi xuống lúc rơi. Con vẽ bằng ảnh có khung nhảy riêng nên không cần.
+    var pitch: Double { kind.photo || y <= 0 || lift <= 0 || act == .held || act == .fall ? 0 : -0.3 * (vy / lift).clamped(-1, 1) * min(1, y / 8) }
+    func critter(_ res: Double) -> Critter {
+        var c = Critter(kind: kind, pose: pose, t: t, phase: phase, look: look, wag: wag, res: res); guard kind.photo else { return c }
+        if !still { c.view = sin(angle) }
+        if wind > 0 { c.hop = 0 } else if y > 0, act != .fall, lift > 0 { let p = (0.5 - vy / lift / 2).clamped(0, 1); c.hop = lift < 130 ? Int((4 * sin(p * .pi)).rounded()) : 1 + Int((p * 15).rounded()) }
+        else if rested < 0.13, abs(v) < 12 { c.hop = 0 }
+        c.was = was; c.fade = fade; return c
+    }
 }
 extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
 
@@ -114,7 +138,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         guard let a = actor(id), !found(id) else { return }
         for i in 0..<4 { a.hearts.append(([-13, 9, -3, 15][i], -Double(i) * 0.24)) }; care(id, joy: 9, bond: 1); a.cared = true
         // Mỗi lần một kiểu đáp lại: nhảy cẫng, cọ người, lăn một vòng
-        if a.act != .eat, a.act != .play { a.manner = (a.manner + 1) % 3; if a.manner == 2, a.kind != .chow, a.kind != .capy, a.kind != .duck, !Motion.reduced { a.roll = 0.001 }; set(a, .happy, 2) }
+        if a.act != .eat, a.act != .play { a.manner = (a.manner + 1) % 3; if a.manner == 2, a.kind != .capy, a.kind != .duck, !Motion.reduced { twirl(a) }; set(a, .happy, 2) }
     }
     func feed(_ id: String) {
         guard let a = actor(id), a.act != .eat else { return }
@@ -130,8 +154,10 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     func unhold() { game?.user = false; for a in actors where a.act != .held { a.cared = false } }
     /// Dock vừa ẩn hẳn: đưa thú về mặt đất để lần sau hiện ra không thấy nó lơ lửng.
     func rest() { if game != nil { endGame(cheer: false) }; for a in actors where a.act != .held { if a.act == .fall { a.act = .idle; a.left = 1 }; settle(a) } }
-    private func settle(_ a: PetActor) { a.y = 0; a.vy = 0; a.v = 0; a.sq = 0; a.sqv = 0; a.roll = 0; a.sink = 0; a.sinkTo = 0 }
-    func jump(_ a: PetActor, _ v: Double) { guard a.y == 0, a.vy == 0 else { return }; a.vy = v * scale(a).squareRoot(); a.sqv = 2.6; a.rested = 0 }
+    private func settle(_ a: PetActor) { a.y = 0; a.vy = 0; a.v = 0; a.sq = 0; a.sqv = 0; a.roll = 0; a.spin = 0; a.wind = 0; a.sink = 0; a.sinkTo = 0 }
+    func jump(_ a: PetActor, _ v: Double) { guard a.y == 0, a.vy == 0, a.wind == 0 else { return }; a.lift = v * scale(a).squareRoot(); a.wind = 0.09; a.sqv = -2.2; a.rested = 0 }
+    /// Nô có hình đủ các phía nên xoay tròn; con khác lộn vòng.
+    func twirl(_ a: PetActor) { if a.kind.turns { a.spin = 0.001 } else { a.roll = 0.001 } }
     func bump(_ a: PetActor) { a.sqv = -2.4 }
 
     // MARK: Mỗi khung hình
@@ -193,8 +219,8 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         case .lie: pose = .lie
         case .sleep: pose = .sleep; look = 0
         case .eat: pose = .eat; a.eaten = min(1, a.eaten + dt / 4.4); look = 0.09 * sin(a.t * 11)
-        case .happy: pose = .happy
-            if a.manner == 1 || a.kind == .chow { look += 0.2 * sin(a.t * 7) } else if a.roll == 0, a.left > 0.5, !Motion.reduced { jump(a, 95) }
+        case .happy: pose = a.kind.photo && a.manner != 1 && !Motion.reduced ? .stand : .happy
+            if a.manner == 1 { look += 0.2 * sin(a.t * 7) } else if a.roll == 0, a.spin == 0, a.left > 0.5, !Motion.reduced { jump(a, 95) }
         case .held, .fall: pose = .held
         case .walk, .run:
             let r = a.act == .run, gap = a.goal - a.x; pose = r ? .run : .walk
@@ -208,7 +234,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         }
 
         // Tăng giảm tốc từ từ, và quay xong mới bước.
-        a.face += (a.turn - a.face) * (1 - exp(-dt * 13))
+        let swing = dt * 2 / (a.kind.turns ? 0.4 : 0.28); a.face += (a.turn - a.face).clamped(-swing, swing); if Motion.reduced { a.face = a.turn }
         let ready = abs(a.face - a.turn) < 0.7, air = a.y > 0
         if a.act != .held {
             let vt = ready || air ? want * b.speed * z : 0
@@ -228,18 +254,25 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
 
         // Bật, rơi, đáp
         a.ground += (base - a.ground) * (1 - exp(-dt * 20)); if abs(base - a.ground) < 0.05 { a.ground = base }
+        if a.wind > 0 { a.wind -= dt; if a.act == .held || a.act == .fall { a.wind = 0 } else if a.wind <= 0 { a.wind = 0; a.vy = a.lift; a.sqv = 3; a.rested = 0 } }
         if a.act != .held {
             if a.y > 0 || a.vy > 0 { a.vy -= 560 * dt; a.y += a.vy * dt; if a.y <= 0 { a.sqv = max(-4.5, a.vy / 60); a.y = 0; a.vy = 0; if a.act == .fall { set(a, .idle, 1) } } }
             else if a.act == .fall { set(a, .idle, 1) }
         }
         a.sqv += (-a.sq * 420 - a.sqv * 22) * dt; a.sq = (a.sq + a.sqv * dt).clamped(-0.26, 0.2)
         if a.roll > 0 { a.roll += dt / (a.y > 0 ? 0.62 : 0.85); if a.roll >= 1 { a.roll = 0 } }
+        if a.spin > 0 { a.spin += dt / 0.95; if a.spin >= 1 || a.act == .held || a.act == .fall { a.spin = 0 } }
         a.sink += (a.sinkTo - a.sink) * (1 - exp(-dt * 11)); if abs(a.sinkTo - a.sink) < 0.01 { a.sink = a.sinkTo }
         // Chớp mắt
         a.blink -= dt; if a.blink < -0.13 { a.blink = Double.random(in: 1.8...5.5) }
         if a.act == .play, a.y > 4 { pose = .run }
         let target = Pose.make(pose, a.kind); a.pose.v += (target.v - a.pose.v) * (1 - exp(-dt * (pose == .held ? 14 : 9)))
         a.look += (look - a.look) * (1 - exp(-dt * 8))
+        if a.kind.photo {
+            if a.v == 0, a.pose.gait < 0.3 { a.phase = a.kind == .chow ? 0.85 : 0.3 }      // bước đầu tiên bắt đầu từ khung giống dáng đứng nhất
+            func group(_ n: String) -> String { n.replacingOccurrences(of: "-shut", with: "").trimmingCharacters(in: .decimalDigits) }
+            let n = a.critter(1).clip; if !a.clip.isEmpty, group(n) != group(a.clip) { a.was = a.clip; a.fade = 0 }; a.clip = n; a.fade = min(1, a.fade + dt / (n.hasPrefix("turn") || n.hasPrefix("rear") ? 0.06 : 0.12))
+        }
         for i in a.hearts.indices { a.hearts[i].t += dt }; a.hearts.removeAll { $0.t > 1.5 }
 
         guard a.left <= 0, a.act != .held, a.act != .fall, a.act != .play, a.y == 0 else { return }
@@ -279,16 +312,17 @@ enum PetLayer {
     static func paint(_ g: GraphicsContext, _ a: PetActor, _ z: Double) {
         let d = Pets.shared.data(a.id), dir = a.turn
         let pop = min(1, (a.act == .eat ? a.eaten : 0) * 18)          // đồ ăn rơi xuống trước mặt
-        if a.act == .eat, a.kind != .chow { g.scoped { l in l.scaleBy(x: dir, y: 1); l.translateBy(x: Breed.all[a.kind]!.reach + 6, y: -40 * (1 - pop) * (1 - pop)); foodArt(l, a.kind, 1 - a.eaten) } }
-        var c = Critter(kind: a.kind, pose: a.pose, t: a.t, phase: a.phase, look: a.look, wag: a.wag, young: 1 - (d?.growth ?? 0), res: z * Critter.unit * 2)
+        if a.act == .eat, !a.kind.photo { g.scoped { l in l.scaleBy(x: dir, y: 1); l.translateBy(x: Breed.all[a.kind]!.reach + 6, y: -40 * (1 - pop) * (1 - pop)); foodArt(l, a.kind, 1 - a.eaten) } }
+        var c = a.critter(z * Critter.unit * 2); c.young = 1 - (d?.growth ?? 0); if a.kind.photo { PetArt.warm(a.kind, c.res) }
         if a.blink < 0, c.pose.eye > 0.3 { c.pose.eye = 0.05 }
         c.mouth = a.act == .happy || a.act == .play && !(Pets.shared.game?.kind == .ball && Pets.shared.game?.stage == 1) ? 1 : a.act == .eat ? (sin(a.t * 11) > 0 ? 1 : 0) : 0
         c.food = a.act == .eat ? 1 - a.eaten : 0; c.sulk = (d?.joy ?? 50) < 28
         c.shadow = a.y < 2 && a.act != .held && a.roll == 0 && a.sink == 0
         g.scoped { l in
             if a.sq != 0 { l.scaleBy(x: 1 - a.sq * 0.55, y: 1 + a.sq) }
-            if a.roll > 0 { let u = a.roll * a.roll * (3 - 2 * a.roll); l.translateBy(x: 0, y: -17); l.rotate(by: .radians(2 * .pi * u * dir)); l.translateBy(x: 0, y: 17) }
-            let f = abs(a.face) < 0.14 ? (a.face < 0 ? -0.14 : 0.14) : a.face; l.scaleBy(x: f, y: 1); c.draw(l) }
+            if a.roll > 0 { let u = a.roll * a.roll * (3 - 2 * a.roll), h = a.kind.photo ? 21.0 : 17; l.translateBy(x: 0, y: -h - (a.kind.photo ? 12 * sin(u * .pi) : 0)); l.rotate(by: .radians(2 * .pi * u * dir)); l.translateBy(x: 0, y: h) }
+            l.translateBy(x: 0, y: -a.turnLift); l.scaleBy(x: a.width, y: 1)
+            if a.pitch != 0 { l.translateBy(x: 0, y: -17); l.rotate(by: .radians(a.pitch)); l.translateBy(x: 0, y: 17) }; c.draw(l) }
         let hx = dir * (Breed.all[a.kind]!.reach - 8)
         for h in a.hearts where h.t > 0 { let u = h.t / 1.5; g.scoped { l in l.opacity = min(1, (1 - u) * 2.4); l.translateBy(x: hx + h.x + 2 * sin(h.t * 5), y: -46 - 26 * u); let s = 0.5 + 0.35 * min(1, u * 5); l.scaleBy(x: s, y: s); l.fill(SVG.path("M0 6 C-9 0 -8 -7 -3.6 -7 C-1.4 -7 0 -5 0 -3.8 C0 -5 1.4 -7 3.6 -7 C8 -7 9 0 0 6 Z"), with: .color(Color(hex: 0xF0506E))); l.fill(oval(-3.6, -4, 1.3, 1), with: .color(.white.opacity(0.65))) } }
         if a.act == .sleep { for i in 0..<3 { let u = (a.t * 0.32 + Double(i) / 3).truncatingRemainder(dividingBy: 1); g.scoped { l in l.opacity = sin(u * .pi); l.translateBy(x: hx + 4 + 10 * u, y: -24 - 26 * u); let s = 0.5 + 0.6 * u; l.scaleBy(x: s, y: s); l.stroke(SVG.path("M-3 -3.4 L3 -3.4 L-3 3.4 L3 3.4"), with: .color(Color(hex: 0x1C2A38, 0.55)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)); l.stroke(SVG.path("M-3 -3.4 L3 -3.4 L-3 3.4 L3 3.4"), with: .color(.white), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)) } } }

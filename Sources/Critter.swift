@@ -72,12 +72,16 @@ func joint(_ a: P, _ b: P, _ l1: Double, _ l2: Double, _ side: Double) -> P {
 enum PetKind: String, Codable, CaseIterable, Identifiable {
     case tabby, calico, corgi, phuquoc, fox, rabbit, capy, duck, gray, british, black, chow
     var id: String { rawValue }
-    var title: String { switch self { case .tabby: "Mèo mướp"; case .calico: "Mèo tam thể"; case .corgi: "Corgi"; case .phuquoc: "Chó Phú Quốc"; case .fox: "Cáo đỏ"; case .rabbit: "Thỏ nâu"; case .capy: "Capybara"; case .duck: "Vịt cổ xanh"; case .gray: "Mèo mướp xám"; case .british: "Mèo Anh"; case .black: "Mèo đen"; case .chow: "Chow Chow" } }
-    var defaultName: String { switch self { case .tabby: "Mướp"; case .calico: "Vện"; case .corgi: "Bánh Mì"; case .phuquoc: "Mực"; case .fox: "Lửa"; case .rabbit: "Cà Rốt"; case .capy: "Bưởi"; case .duck: "Cạc"; case .gray: "Xu"; case .british: "Bơ"; case .black: "Mun"; case .chow: "Nô" } }
+    var title: String { switch self { case .tabby: "Mèo mướp"; case .calico: "Mèo tam thể"; case .corgi: "Corgi"; case .phuquoc: "Chó Phú Quốc"; case .fox: "Cáo đỏ"; case .rabbit: "Thỏ nâu"; case .capy: "Capybara"; case .duck: "Vịt cổ xanh"; case .gray: "Mèo áo hoa"; case .british: "Mèo Anh"; case .black: "Mèo đen"; case .chow: "Chow Chow" } }
+    var defaultName: String { switch self { case .tabby: "Mướp"; case .calico: "Vện"; case .corgi: "Bánh Mì"; case .phuquoc: "Mực"; case .fox: "Lửa"; case .rabbit: "Cà Rốt"; case .capy: "Bưởi"; case .duck: "Cạc"; case .gray: "Su"; case .british: "Bơ"; case .black: "Mun"; case .chow: "Nô" } }
     var food: String { switch self { case .tabby, .calico, .gray, .british, .black: "cá khô"; case .corgi, .phuquoc: "khúc xương"; case .fox: "quả mọng"; case .rabbit: "cà rốt"; case .capy: "dưa hấu"; case .duck: "hạt thóc"; case .chow: "bát hạt" } }
     var cat: Bool { [.tabby, .calico, .gray, .british, .black].contains(self) }
     /// Loại gần nhất mà bản gốc biết; nil nếu bản gốc đã có loại này.
     var older: PetKind? { switch self { case .gray, .british, .black: .tabby; case .chow: .corgi; default: nil } }
+    /// Vẽ bằng ảnh nguyên con (PNG) thay vì ghép từ các mảnh SVG.
+    var photo: Bool { [.chow, .gray, .british, .black].contains(self) }
+    /// Có khung xoay người (turn, rear).
+    var turns: Bool { self == .chow }
     var dog: Bool { self == .corgi || self == .phuquoc || self == .chow }
 }
 
@@ -89,16 +93,17 @@ struct Breed {
     var ground: Double { front.y + leg }
 
     static let all: [PetKind: Breed] = [
-        .tabby: Breed(), .calico: Breed(), .black: Breed(),
-        .gray: Breed(step: 11, speed: 25, big: 1.06, leg: 9.4),
-        .british: Breed(step: 7, speed: 17, size: 1.0, neck: pt(9.8, 15.6), big: 1.12, front: pt(11.6, 23), hind: pt(24.6, 23), leg: 6.4, belly: 26.4, tail: pt(26, 17), eye: pt(6.7, 11.3), er: pt(0.98, 1.2), blush: pt(9.2, 14), mouth: pt(3.2, 14.6)),
+        .tabby: Breed(), .calico: Breed(),
+        .black: Breed(L: 34, step: 8.5, speed: 22, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(7.6, 16)),
+        .gray: Breed(L: 34, step: 8.5, speed: 23, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(7.6, 16)),
+        .british: Breed(L: 36, step: 8.5, speed: 17, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(7.6, 16)),
         .fox: Breed(step: 11, speed: 28, tail: pt(23.4, 17.4)),
         .corgi: Breed(L: 34, step: 7, speed: 24, size: 1.0, reach: 28, neck: pt(9.6, 12.6), big: 1.2, front: pt(9.7, 20), hind: pt(24.7, 20.4), leg: 5.6, belly: 22.4, tail: pt(25.6, 14.6), eye: pt(7.4, 9.5), er: pt(0.8, 1.2), blush: pt(8.6, 11.9), mouth: pt(4.2, 12.6)),
         .phuquoc: Breed(L: 34, step: 12, speed: 32, size: 0.98, reach: 28, neck: pt(9.6, 12.6), big: 1.12, front: pt(9.7, 20), hind: pt(24.9, 20.4), leg: 9, belly: 22.6, tail: pt(25.8, 12.8), eye: pt(7.4, 9.5), er: pt(0.8, 1.2), blush: pt(8.8, 12), mouth: pt(4.2, 12.6)),
         .rabbit: Breed(L: 24, step: 16, speed: 32, size: 0.84, reach: 27, neck: pt(11, 16), big: 1.04, front: pt(11, 21), leg: 8.7, tail: pt(27, 14), eye: pt(7.4, 12.7), er: pt(0.95, 1.2), blush: pt(8.6, 15.8), mouth: pt(4.4, 16.6)),
         .capy: Breed(L: 36, step: 6, speed: 14, size: 1.0, reach: 30, neck: pt(12, 16), big: 1.1, front: pt(13.2, 24.4), hind: pt(25.8, 24.4), leg: 5.2, far: 2.6, belly: 26.2, eye: pt(9.7, 11.9), er: pt(0.8, 0.95), blush: pt(10.8, 14.6), mouth: pt(5.6, 16.9)),
         .duck: Breed(L: 20, step: 7, speed: 14, size: 0.76, reach: 28, neck: pt(8.6, 15), big: 1, front: pt(15, 26.6), hind: pt(18, 26.6), leg: 6.4, belly: 29.8, eye: pt(10.3, 6.3), er: pt(0.8, 0.95), blush: pt(11.2, 8.4), mouth: pt(4, 8)),
-        .chow: Breed(L: 36, step: 7, speed: 17, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, far: -4.4, belly: 25.4, mouth: pt(9.5, 14.5)),
+        .chow: Breed(L: 36, step: 11, speed: 21, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(8.3, 15.8)),
     ]
 }
 
@@ -117,14 +122,14 @@ struct Pose {
     var hang: Double { get { v[9] } set { v[9] = newValue } }
     var eye: Double { get { v[10] } set { v[10] = newValue } }     // 1 mở, 0 nhắm, -1 cười híp
 
-    /// Riêng Nô: mức của bốn dáng vẽ nguyên con (ngồi, ngủ, ăn, ngửa bụng). Tổng dưới một nửa thì vẽ bằng con rối có chân.
+    /// Con vẽ bằng ảnh: mức của bốn dáng vẽ nguyên con (ngồi, ngủ, ăn, ngửa bụng). Tổng dưới một nửa thì lật khung chuyển động.
     var whole: SIMD4<Double> { get { SIMD4(v[11], v[12], v[13], v[14]) } set { v[11] = newValue[0]; v[12] = newValue[1]; v[13] = newValue[2]; v[14] = newValue[3] } }
 
     enum Kind: CaseIterable { case stand, walk, run, sit, lie, sleep, eat, held, happy }
     static func make(_ k: Kind, _ kind: PetKind) -> Pose {
         let b = Breed.all[kind]!; var p = Pose(); p.eye = 1
         let rab = kind == .rabbit, duck = kind == .duck, capy = kind == .capy, down = b.ground - b.belly + 0.1
-        if kind == .chow { return chow(k, p) }
+        if kind.photo { return photo(k, p) }
         switch k {
         case .stand: break
         case .walk: p.gait = 1
@@ -147,7 +152,7 @@ struct Pose {
 }
 
 extension Pose {
-    fileprivate static func chow(_ k: Kind, _ p0: Pose) -> Pose {
+    fileprivate static func photo(_ k: Kind, _ p0: Pose) -> Pose {
         var p = p0
         switch k {
         case .stand: break
@@ -163,19 +168,25 @@ extension Pose {
     }
 }
 
-/// Từng phần hình thú, đọc từ SVG (Nô: PNG) trong gói app và nhớ lại ở vài cỡ để nét ở mọi kích thước.
+/// Từng phần hình thú, đọc từ SVG (con vẽ bằng ảnh: PNG) trong gói app và nhớ lại ở vài cỡ để nét ở mọi kích thước.
 enum PetArt {
     struct Part { var img: Image; var box: CGRect }
     private static var cache: [String: Part?] = [:]
-    static func purge() { cache = [:] }
+    static func purge() { cache = [:]; warmed = [:] }
     private static var svg: [String: NSImage] = [:]
     static let levels: [Double] = [3, 4.5, 7, 11]
     static func get(_ kind: PetKind, _ name: String, _ res: Double) -> Part? {
         let r = levels.first { $0 >= res * 0.95 } ?? 11, key = "\(kind.rawValue)-\(name)", ck = "\(key)@\(r)"
         if let p = cache[ck] { return p }
-        if svg[key] == nil, let u = Bundle.main.resourceURL?.appendingPathComponent("pets/\(key).\(kind == .chow ? "png" : "svg")") { svg[key] = NSImage(contentsOf: u) }
-        let p = svg[key].flatMap { kind == .chow ? raster($0, r, pt(-8, -12), 48, 0) : raster($0, r) }; cache[ck] = .some(p); return p
+        let u = Bundle.main.resourceURL?.appendingPathComponent("pets/\(key).\(kind.photo ? "png" : "svg")")
+        if kind.photo { let p = u.flatMap { NSImage(contentsOf: $0) }.flatMap { raster($0, r, pt(-8, -12), 48, 0) }; cache[ck] = .some(p); return p }      // không giữ ảnh gốc: mỗi con gần trăm khung
+        if svg[key] == nil, let u { svg[key] = NSImage(contentsOf: u) }
+        let p = svg[key].flatMap { raster($0, r) }; cache[ck] = .some(p); return p
     }
+    /// Nạp sẵn khung chuyển động, mỗi lần vẽ một khung, để vòng chạy đầu tiên không khựng.
+    private static var warmed: [String: Int] = [:]
+    static func motion(_ kind: PetKind) -> [String] { Critter.clips.filter { kind.turns || $0.0 != "turn" && $0.0 != "rear" }.flatMap { n, k in (0..<k).map { "\(n)\($0)" } } }
+    static func warm(_ kind: PetKind, _ res: Double) { let k = "\(kind.rawValue)@\(res)", i = warmed[k, default: 0]; if i < 88 { let m = motion(kind); if i < m.count { _ = get(kind, m[i], res) }; warmed[k] = i + 1 } }
     /// `o` và `side`: góc trên trái và cạnh của khung hình theo đơn vị SVG, `pad` là lề chừa cho nét tràn ra ngoài.
     private static func raster(_ im: NSImage, _ r: Double, _ o: P = pt(0, 0), _ side: Double = 32, _ pad: Double = 5) -> Part? {
         let n = Int((side + pad * 2) * r); guard let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -202,7 +213,11 @@ struct Critter {
     var young = 0.0          // 1 là còn nhỏ
     var shadow = true
     var food = 0.0           // hạt còn trong bát (Nô)
-    var sulk = false         // ngồi quay lưng giận dỗi (Nô)
+    var sulk = false         // ngồi quay lưng giận dỗi (con vẽ bằng ảnh)
+    var view = 0.0           // hướng người của Nô: 0 nhìn ngang, 1 quay mặt ra, -1 quay lưng
+    var hop: Int?            // khung nhảy của con vẽ bằng ảnh
+    var was: String?         // khung trước khi đổi kiểu chuyển động, và mức đã hoà sang khung mới
+    var fade = 1.0
     var res = 11.0           // số điểm ảnh cho một đơn vị SVG
     static let unit = 1.62   // một đơn vị SVG trong hệ toạ độ thú
 
@@ -220,11 +235,11 @@ struct Critter {
         }
         if pose.hang < 0.3 { g.clip(to: box(-200, -200, 400, 200.6)) }
         g.scaleBy(x: -Self.unit, y: Self.unit); g.translateBy(x: -16.4, y: -b.ground)
-        kind == .chow ? chow(g, b) : body(g, b)
+        kind.photo ? photo(g, b) : body(g, b)
     }
 
-    /// Nô vẽ từ ảnh: đứng, đi, chạy, nằm là con rối (thân, đầu, bốn chân); các dáng còn lại là ảnh nguyên con.
-    private func chow(_ g0: GraphicsContext, _ b: Breed) {
+    /// Vẽ từ ảnh nguyên con: bốn dáng ngồi, ngủ, ăn, ngửa bụng; còn lại là các chuỗi khung trong `clip`.
+    private func photo(_ g0: GraphicsContext, _ b: Breed) {
         var g = g0; let w = pose.whole, sum = w.sum(), shut = pose.eye < 0.14 ? "-shut" : ""
         // Đổi dáng thì nhún một cái để không thấy hình nhảy.
         let mid = max(0, 1 - abs((sum > 0.98 ? w.max() : sum) - 0.5) * 3.2), q = 1 - 0.13 * mid
@@ -232,6 +247,7 @@ struct Critter {
         if sum >= 0.5 {
             let i = (0..<4).max { w[$0] < w[$1] }!, breath = i == 1 ? 0.022 * sin(t * 1.5) : 0.008 * sin(t * 2.3)
             g.rotate(by: .radians(i == 1 ? 0 : look * (i == 3 ? 0.25 : 0.16))); g.scaleBy(x: 1 - breath * 0.4, y: 1 + breath); g.translateBy(x: -16.4, y: -b.ground)
+            if kind != .chow { whole(g, i, shut); return }
             switch i {
             case 0: put(g, sulk ? "sulk" : (sin(t * 0.55) < -0.2 ? "tilt" : "sit") + shut)
             case 1: put(g, "sleep"); bubble(g)
@@ -239,15 +255,34 @@ struct Critter {
             default: put(g, sin(t * 6) > 0 ? "belly" : "belly2") }
             return
         }
-        g.translateBy(x: -16.4, y: -b.ground)
-        let on = min(1, pose.gait), run = ((pose.gait - 1) / 0.6).clamped(0, 1), hip = pt(25, 21), breath = 0.01 * sin(t * 2.3)
-        let y = pose.drop - (0.45 + 0.5 * run) * abs(sin(phase * 2 * .pi)) * on, a = pose.tilt + (0.022 + 0.03 * run) * sin(phase * 4 * .pi) * on
-        func B(_ p: P) -> P { let d = p - hip; return pt(hip.x + d.x * cos(a) - d.y * sin(a), hip.y + d.x * sin(a) + d.y * cos(a) + y) }
-        leg(g, b, 1, B(b.hind + pt(-b.far, 0)), "legfar"); leg(g, b, 0, B(b.front + pt(b.far, 0)), "legfar"); leg(g, b, 3, B(b.hind), "leg")
-        g.scoped { l in l.translateBy(x: hip.x, y: hip.y + y); l.rotate(by: .radians(a)); l.translateBy(x: -hip.x, y: b.belly - hip.y); l.scaleBy(x: 1, y: 1 + breath); l.translateBy(x: 0, y: -b.belly); put(l, "body") }
-        leg(g, b, 2, B(b.front), "leg")
-        let n = B(b.neck), s = 1 + 0.06 * young
-        g.scoped { l in l.translateBy(x: n.x, y: n.y); l.rotate(by: .radians((pose.head + look * 0.7 + a * 0.5).clamped(-0.3, 0.3))); l.scaleBy(x: s, y: s); l.translateBy(x: -b.neck.x, y: -b.neck.y); put(l, "head" + shut) }
+        // Đứng, đi, chạy, nhảy, xoay, nằm: lật khung vẽ sẵn. Đổi kiểu chuyển động thì khung mới hiện dần lên trên khung cũ, rồi khung cũ mới tan, nên thân không bị trong.
+        let now = clip, u = frac(phase), breath = 0.008 * sin(t * 2.3)
+        var y = 0.0; if now.hasPrefix("run") { y = u > 0.05 && u < 0.35 ? -1.4 * sin((u - 0.05) / 0.3 * .pi) : u > 0.7 && u < 0.95 ? -0.8 * sin((u - 0.7) / 0.25 * .pi) : 0 }
+        g.translateBy(x: 0, y: y); g.rotate(by: .radians(pose.hang > 0.5 ? 0.2 + 0.05 * sin(t * 5) : look * 0.1)); g.scaleBy(x: 1 - breath * 0.4, y: 1 + breath); g.translateBy(x: -16.4, y: -b.ground)
+        if fade < 1, let was { g.scoped { l in l.opacity = min(1, 2 - fade * 2); put(l, was) }; g.scoped { l in l.opacity = min(1, fade * 2); put(l, now) } } else { put(g, now) }
+    }
+    /// Dáng nguyên con của ba mèo. Ngồi lâu thì xen liếm chân, vẫy tay, vươn vai; đổi dáng thì nhún nhẹ.
+    private func whole(_ g0: GraphicsContext, _ i: Int, _ shut: String) {
+        var g = g0
+        switch i {
+        case 0:
+            let u = t / 4.5, k = Int(u.rounded(.down)), e = min(frac(u), 1 - frac(u)) * 4.5, q = sulk ? 0 : 0.07 * max(0, 1 - e / 0.12)
+            g.translateBy(x: 16.4, y: 29.6); g.scaleBy(x: 1 + q, y: 1 - q); g.translateBy(x: -16.4, y: -29.6)
+            put(g, sulk ? "sulk" : ["sit" + shut, "lick", "sit" + shut, "wave", "sit" + shut, "stretch"][((k % 6) + 6) % 6])
+        case 1: put(g, "sleep")
+        case 2: put(g, "eat")
+        default: g.translateBy(x: 16.4, y: 29.6); g.rotate(by: .radians(0.05 * sin(t * 6))); g.translateBy(x: -16.4, y: -29.6); put(g, "belly") }
+    }
+    static let clips = [("walk", 24), ("run", 24), ("jump", 17), ("turn", 13), ("rear", 10)]
+    /// Tên khung của con vẽ bằng ảnh khi không ở dáng nguyên con.
+    var clip: String {
+        let u = frac(phase), side = asin(view.clamped(-1, 1)) / (.pi / 2), shut = pose.eye < 0.14 ? "-shut" : ""
+        if pose.hang > 0.5 { return "jump9" }
+        if let hop { return "jump\(min(16, max(0, hop)))" }
+        if pose.drop > 1.7 { return "lie" + shut }
+        if side > 0.06 { return "turn\(Int((side * 12).rounded()))" }
+        if side < -0.06 { return "rear\(Int((-side * 9).rounded()))" }
+        return pose.gait > 1.3 ? "run\(Int(u * 24) % 24)" : pose.gait > 0.3 ? "walk\(Int(u * 24) % 24)" : "stand" + shut
     }
     /// Bong bóng mũi phồng xẹp theo nhịp thở.
     private func bubble(_ g: GraphicsContext) {
@@ -299,7 +334,7 @@ struct Critter {
         let d = f - top, l = max(1, len(d))
         g.scoped { m in m.translateBy(x: top.x, y: top.y); m.rotate(by: .radians(atan2(d.y, d.x) - Double.pi / 2)); m.scaleBy(x: 1, y: l / b.leg); m.translateBy(x: -16, y: -4); m.scaleBy(x: 1, y: b.leg / legLen); m.translateBy(x: 0, y: 4 * (legLen / b.leg - 1)); put(m, part) }
     }
-    private var legLen: Double { switch kind { case .corgi: 5.4; case .phuquoc: 8.6; case .capy: 4.6; case .chow: 8.4; case .british: 6.2; default: 8.2 } }   // độ dài vẽ trong tools/pets.py
+    private var legLen: Double { switch kind { case .corgi: 5.4; case .phuquoc: 8.6; case .capy: 4.6; case .british: 6.2; default: 8.2 } }   // độ dài vẽ trong tools/pets.py
 
     private func feet(_ g: GraphicsContext, _ b: Breed, _ B: (P) -> P, far: Bool) {
         let i = far ? 0.5 : 0, u = frac(phase + i), on = min(1, pose.gait), sw = u > 0.6 ? sin((u - 0.6) / 0.4 * .pi) : 0, top = B(pt(far ? 14 : 17.4, 27))

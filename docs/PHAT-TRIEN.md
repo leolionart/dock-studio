@@ -19,7 +19,13 @@ Dựng nhanh khi đang sửa: `FAST="-Onone -j8" ./build.sh`. Không cài và kh
 
 Hình lấy từ [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) của Microsoft (giấy phép MIT, bản gốc và giấy phép ở `Assets/fluent`). `tools/pets.py` tách từng hình thành đầu, thân, đuôi, chân và đổi màu lông, kết quả ở `Assets/pets`. Capybara, mèo Anh và đuôi cáo vẽ thêm theo cùng nét. Khớp và tư thế ở `Sources/Critter.swift`, tính nết và bảng chăm sóc ở `Sources/Pets.swift`. Nuôi được tối đa `Pets.limit` con. Ẩn cả đàn bằng `petsHidden`, tắt riêng từng con bằng `PetData.off` (`Pets.turn`); `actors` chỉ chứa con đang bật. Rê chuột thì `PetActor.zoom` tăng: hình vẽ và vùng bấm dùng `Pets.drawn`, còn bước đi vẫn theo `Pets.scale`.
 
-Nô (`PetKind.chow`) là con duy nhất vẽ bằng ảnh PNG. `tools/no.py <bảng minh hoạ> Assets/pets` (cần pillow, numpy, scipy) tách nền rồi cắt ra `chow-*.png`; toạ độ cắt ghi cứng theo bảng 1810x1072, đổi bảng thì đo lại. Đứng, đi, chạy, nằm là con rối ghép từ `body`, `head`, `leg`, `legfar`; ngồi, ngủ, ăn, ngửa bụng là ảnh nguyên con, chọn theo `Pose.whole` trong `Critter.chow`. Loại thú thêm sau bản gốc (Nô, mèo mướp xám, mèo Anh, mèo đen) ghi `kind` là loại gần nhất (`PetKind.older`) kèm `breed` là loại thật, vì bản gốc gặp loại thú lạ sẽ bỏ cả tệp cấu hình.
+Nô (`chow`), Mèo đen (`black`), Mèo Anh (`british`) và Mèo áo hoa (`gray`) vẽ bằng ảnh PNG (`PetKind.photo`); `tools/pets.py` vẫn xuất SVG cho ba mèo nhưng app không dùng nữa, đừng thêm lại vào `Assets/pets`. `tools/no.py <bảng minh hoạ> Assets/pets` (cần pillow, numpy, scipy) tách nền rồi cắt ra `chow-*.png`; toạ độ cắt ghi cứng theo bảng 1810x1072, đổi bảng thì đo lại. Ngồi, ngủ, ăn, ngửa bụng là ảnh nguyên con, chọn theo `Pose.whole` trong `Critter.photo`. Đứng, nằm, đi, chạy, nhảy, quay người là các chuỗi khung (`Critter.clips`: `walk` 24, `run` 24, `jump` 17, `turn` 13 từ nhìn ngang tới chính diện, `rear` 10 từ nhìn ngang tới quay lưng), khung đang chiếu do `Critter.clip` chọn; đổi chuỗi thì `PetActor.was`, `fade` hoà khung cũ sang khung mới. `tools/no_khung.py <thư mục bảng> Assets/pets` (thêm opencv-python-headless) cắt khung chính từ bảy bảng vẽ bằng Google Flow, canh cỡ và chỗ đứng theo khuôn mặt, rồi sinh khung giữa. Các bảng không nằm trong git; vẽ bảng mới thì giữ nhìn ngang hướng trái, nền trắng, không đuôi. 
+
+Ba mèo: `tools/meo_khung.py <muc|bo|su> dist/3-meo Assets/pets` dựng mọi hình của một con. Khung đi, chạy, nhảy không vẽ từng hình: tool tách bốn chân ở dáng đứng (`LEGS`, toạ độ theo bảng `<mèo>-dung1.png`), xoay quanh hông rồi ghép lại, nên vằn lông và hoa áo không nhảy giữa hai khung. Đổi bảng đứng thì đo lại `LEGS` và `TAIL`. Ba mèo chưa có khung xoay người (`PetKind.turns`) nên quay bằng cách lật hình. Dáng ngồi đổi dần giữa `sit`, `lick`, `wave`, `stretch` trong `Critter.whole`. `tools/meo_cat.py` tách nền cho lông nhạt, `tools/khung.py` là phần dùng chung với Nô.
+
+Loại thú thêm sau bản gốc (Nô và ba mèo này) ghi `kind` là loại gần nhất (`PetKind.older`) kèm `breed` là loại thật, vì bản gốc gặp loại thú lạ sẽ bỏ cả tệp cấu hình.
+
+Quay người: `PetActor.face` chạy đều từ hướng này sang hướng kia, `angle` đổi ra góc có gia tốc; Nô dùng khung xoay thật, con khác thu hẹp còn một nửa rồi lật. Nhảy (`Pets.jump`) lấy đà 0,09 giây (`wind`) rồi mới bật; con không có khung nhảy thì ngửa và chúi người theo `pitch`. `Pets.twirl` cho Nô xoay tròn, con khác lộn vòng.
 
 Trò chơi ở `Sources/Play.swift`: thêm một trò thì thêm vào `PlayKind`, cho đồ chơi chạy trong `stepGame`, cho thú phản ứng trong `act`, vẽ trong `ToyLayer`. Thú luôn đi trên mép dock (`Pets.ground`), giới hạn theo dock lúc không phóng to. `PetActor` là đối tượng dùng chung nên lớp vẽ phải nhận số khung hình (`PetSprite.frame`), nếu không SwiftUI bỏ qua và hình đứng khựng. `Pets.busy` giữ dock hiện tới khi chơi, ăn, vuốt ve xong; bấm sang cửa sổ khác thì `DockController.clickedAway` thôi giữ.
 
@@ -81,7 +87,7 @@ Cài đặt, mục Tiện ích: kéo thẻ xuống dock để thêm, kéo trên 
 ## Ẩn hiện và kiểm tra
 - Dock bị giữ hiện khi: đang mở bảng, trình đơn, kéo thả, Mission Control, màn chào, hoặc Cài đặt đang ở phía trước tại mục Giao diện hay Tiện ích. Các mục Cài đặt khác không giữ dock.
 - Tiến trình canh trả Dock macOS nếu app bị tắt đột ngột. `dock-chu.txt` ghi app nào đang nhận việc, `dock.lock` để hai bên không sửa Dock cùng lúc.
-- `BEN_SELFTEST=1` chạy 86 bài tự kiểm tra, `BEN_SELFTEST=thu` chạy 41 bài về thú; chạy cùng lúc được (in `OK`/`HONG`, xong in `HET`). `BEN_SOAK=1` đổi dồn theme, cỡ, không gian và in bộ nhớ. `BEN_FPS=1` in nhịp vẽ, CPU, khung trễ. Luôn chạy kèm `BEN_HOME` tạm và `BEN_MOUSE=none`.
+- `BEN_SELFTEST=1` chạy 86 bài tự kiểm tra, `BEN_SELFTEST=thu` chạy 42 bài về thú (thêm `BEN_FILM=<thư mục>` thì thay bằng quay phim một con đi, chạy, quay lại, nhảy, xoay, mỗi khung một PNG; chọn con bằng `BEN_FILM_KIND`); chạy cùng lúc được (in `OK`/`HONG`, xong in `HET`). `BEN_SOAK=1` đổi dồn theme, cỡ, không gian và in bộ nhớ. `BEN_FPS=1` in nhịp vẽ, CPU, khung trễ. Luôn chạy kèm `BEN_HOME` tạm và `BEN_MOUSE=none`.
 
 ## Ghi âm, chụp, quay
 - `Sources/Audio.swift`: danh sách thiết bị, bộ ghi (micro qua AVCapture, tiếng máy qua ScreenCaptureKit, cả hai thì trộn), nối với app Ghi âm. "Đầu ra" ghi tiếng đang phát và đổi luôn loa của macOS.
@@ -99,7 +105,7 @@ Cài đặt, mục Tiện ích: kéo thẻ xuống dock để thêm, kéo trên 
 
 ## Tự cập nhật
 
-`Sources/Update.swift` hỏi bản phát hành mới nhất trên GitHub, tải tệp zip, kiểm chữ ký theo đúng chứng chỉ của bản đang chạy rồi thay app. Bản tự dựng chỉ báo có bản mới, không tự cài. Thử với nguồn giả: `BEN_FEED`, `BEN_UPDATE=xem|cai`, `BEN_IDLE`.
+`Sources/Update.swift` hỏi bản phát hành mới nhất trên GitHub, tải tệp zip, đối chiếu mã SHA-256 (`digest` của GitHub), bundle ID, số bản và chữ ký rồi thay app. Chữ ký phải đúng chứng chỉ ghim trong `Updater.signature`; bản tự dựng ký kiểu khác vẫn cập nhật lên được. Thử với nguồn giả: `BEN_FEED`, `BEN_UPDATE=xem|cai`, `BEN_IDLE`.
 
 ## Máy đời cũ
 
@@ -129,3 +135,13 @@ Cài đặt, mục Tiện ích: kéo thẻ xuống dock để thêm, kéo trên 
 ## Hạn mức AI
 
 `Sources/Quota.swift`. Codex: `codex app-server`, gọi `account/rateLimits/read`. Claude: `claude -p /usage --output-format json`, đọc các dòng "Current session" và "Current week"; đây là chữ cho người đọc nên có thể đổi theo bản Claude Code. Không đọc file đăng nhập hay Keychain. Hỏi mười phút một lần khi thẻ ở trên dock. `BEN_QUOTA=1` dùng số mẫu.
+
+## Phát hành
+
+Đẩy lên `main` là phát hành: `.github/workflows/release.yml` dựng cả hai loại chip, ký, kiểm chữ ký, rồi tạo Release `v<phiên bản>` nếu phiên bản đó chưa có. App đã cài tự thấy bản mới.
+
+1. Tăng `CFBundleShortVersionString` và `CFBundleVersion` trong `build.sh`.
+2. Ghi mục `## <phiên bản> (<ngày>)` ở đầu `CHANGELOG.md`; thiếu mục này thì workflow báo lỗi. Nội dung mục hiện trong hộp hỏi cập nhật.
+3. Đẩy lên `main`. Đừng thay tệp của bản đã phát hành.
+
+Chứng chỉ ký là chứng chỉ tự tạo, nằm trong secret `CODESIGN_P12` (base64) và `CODESIGN_PASSWORD`; `Updater.signature` ghim dấu vân tay SHA-1 của nó. Bản gốc ở Enpass, mục `dock-studio/codesign-private-key` và `dock-studio/codesign-password`. Đừng đổi chứng chỉ: app đã cài chỉ nhận bản ký bằng đúng chứng chỉ này.

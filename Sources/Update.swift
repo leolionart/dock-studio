@@ -1,35 +1,32 @@
 import AppKit
+import CryptoKit
 import Security
 import ServiceManagement
 import SwiftUI
 
 /// Tìm bản mới trên GitHub, tải về, đối chiếu chữ ký rồi thay app.
-/// Chỉ nhận bản ký bằng đúng khoá của bản đang chạy, nên tệp bị tráo trên đường tải hay trên GitHub đều bị từ chối.
+/// Chỉ nhận tệp khớp mã SHA-256 của GitHub và ký bằng đúng chứng chỉ phát hành, nên tệp bị tráo trên đường tải hay trên GitHub đều bị từ chối.
 @Observable final class Updater {
     static let shared = Updater()
-    struct Release { var version: String; var zip: URL; var page: URL }
+    struct Release { var version: String; var zip: URL; var sha: String; var page: URL }
     enum Step: Equatable { case idle, checking, latest, found, loading, ready, failed(String) }
     private(set) var step = Step.idle
     private(set) var release: Release?
     private(set) var notes: [NoteLine] = []
+    private(set) var part = 0.0        // phần đã tải, 0 tới 1
     @ObservationIgnored private var fresh: URL?
     @ObservationIgnored private var checked = Date.distantPast
 
     private static let env = ProcessInfo.processInfo.environment
     /// Gọi kho theo mã số để đổi tên tài khoản hay tên kho vẫn tìm thấy.
-    private static let feed = URL(string: env["BEN_FEED"] ?? "https://api.github.com/repositories/1517694046/releases/latest")!
+    private static let feed = URL(string: env["BEN_FEED"] ?? "https://api.github.com/repositories/1519796067/releases/latest")!
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     static func newer(_ a: String, than b: String) -> Bool { a.compare(b, options: .numeric) == .orderedDescending }
 
-    /// Điều kiện chữ ký của bản đang chạy. Ký tạm (ad hoc) thì điều kiện gắn với đúng một bản dựng, không dùng để nhận bản mới được.
-    private static let rule: SecRequirement? = {
-        var me: SecCode?, code: SecStaticCode?, r: SecRequirement?, t: CFString?
-        guard SecCodeCopySelf([], &me) == errSecSuccess, let me, SecCodeCopyStaticCode(me, [], &code) == errSecSuccess, let code,
-              SecCodeCopyDesignatedRequirement(code, [], &r) == errSecSuccess, let r, SecRequirementCopyString(r, [], &t) == errSecSuccess,
-              let s = t as String?, s.contains("certificate"), !s.contains("cdhash") else { return nil }
-        return r
-    }()
-    /// Bản dựng riêng ký khác bản công khai thì chỉ báo có bản mới, không tự thay.
+    /// Chứng chỉ phát hành, ghim theo dấu vân tay. Đổi chứng chỉ thì bản đã cài không cập nhật được nữa. Bản tự dựng ký kiểu khác vẫn cập nhật lên bản phát hành được.
+    private static let signature = #"identifier "app.dockstudio.mac" and certificate leaf = H"EBCB12C5B33221077B6A1EE9D66CCA2056D6368E""#
+    private static let rule: SecRequirement? = { var r: SecRequirement?; return SecRequirementCreateWithString(signature as CFString, [], &r) == errSecSuccess ? r : nil }()
+    /// Không ghi được vào chỗ đặt app thì chỉ báo có bản mới.
     let canInstall = Bundle.main.bundleIdentifier == "app.dockstudio.mac" && rule != nil && FileManager.default.isWritableFile(atPath: Bundle.main.bundlePath) && !Bundle.main.bundlePath.contains("/AppTranslocation/")
 
     // MARK: Tìm và tải
@@ -76,13 +73,16 @@ import SwiftUI
         guard step != .checking, step != .loading, step != .ready else { return }
         step = .checking; checked = Date()
         var q = URLRequest(url: Self.feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20); q.setValue("DockStudio", forHTTPHeaderField: "User-Agent")
-        guard let (d, _) = try? await URLSession.shared.data(for: q), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let tag = o["tag_name"] as? String,
-              let page = (o["html_url"] as? String).flatMap(URL.init), let zip = (o["assets"] as? [[String: Any]] ?? []).compactMap({ ($0["browser_download_url"] as? String).flatMap(URL.init) }).first(where: { $0.pathExtension == "zip" })
+        guard let (d, res) = try? await URLSession.shared.data(for: q) else { step = .failed("Chưa hỏi được GitHub. Dock Studio sẽ thử lại sau."); return }
+        if (res as? HTTPURLResponse)?.statusCode == 404 { step = .latest; return }      // chưa phát hành bản nào
+        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let tag = o["tag_name"] as? String,
+              let page = (o["html_url"] as? String).flatMap(URL.init), let (zip, sha) = (o["assets"] as? [[String: Any]] ?? []).compactMap({ x -> (URL, String)? in
+                  guard let u = (x["browser_download_url"] as? String).flatMap(URL.init), u.pathExtension == "zip", let h = x["digest"] as? String, h.hasPrefix("sha256:") else { return nil }; return (u, String(h.dropFirst(7))) }).first
         else { step = .failed("Chưa hỏi được GitHub. Dock Studio sẽ thử lại sau."); return }
         let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard Self.newer(v, than: Self.current) else { step = .latest; return }
         notes = NoteLine.read(await Self.history(q) ?? [(v, o["body"] as? String ?? "")])
-        release = Release(version: v, zip: zip, page: page); step = .found
+        release = Release(version: v, zip: zip, sha: sha, page: page); step = .found
     }
 
     /// Ghi chú của mọi bản mới hơn bản đang dùng, để ai bỏ qua vài bản vẫn đọc đủ.
@@ -98,30 +98,31 @@ import SwiftUI
 
     @MainActor func load() async {
         guard canInstall, step == .found, let r = release else { return }
-        step = .loading
+        step = .loading; part = 0
         let here = Bundle.main.bundleURL
         do {
-            let (tmp, _) = try await URLSession.shared.download(from: r.zip)
+            let (tmp, _) = try await URLSession.shared.download(from: r.zip, delegate: Watcher { p in DispatchQueue.main.async { self.part = p } })
             // Cùng ổ đĩa với app để lúc thay chỉ là đổi tên.
             let box = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: here, create: true)
-            let app = try await Task.detached { try Self.open(tmp, in: box, version: r.version) }.value
+            let app = try await Task.detached { try Self.open(tmp, in: box, r) }.value
             fresh = app; step = .ready
         } catch { step = .failed((error as? Refused)?.why ?? "Tải bản \(r.version) chưa xong. Dock Studio sẽ thử lại sau.") }
     }
     private struct Refused: Error { var why: String }
-    private static func open(_ zip: URL, in box: URL, version: String) throws -> URL {
+    private static func open(_ zip: URL, in box: URL, _ r: Release) throws -> URL {
         defer { try? FileManager.default.removeItem(at: zip) }
         do {
+            guard SHA256.hash(data: try Data(contentsOf: zip)).map({ String(format: "%02x", $0) }).joined() == r.sha.lowercased() else { throw Refused(why: "Tệp tải về bị hỏng. Dock Studio sẽ thử lại sau.") }
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); p.arguments = ["-x", "-k", zip.path, box.path]
             try p.run(); p.waitUntilExit()
             let app = box.appendingPathComponent("Dock Studio.app")
-            guard p.terminationStatus == 0, let b = Bundle(url: app) else { throw Refused(why: "Tệp tải về bị hỏng. Dock Studio sẽ thử lại sau.") }
+            guard p.terminationStatus == 0, Bundle(url: app)?.bundleIdentifier == Bundle.main.bundleIdentifier, let b = Bundle(url: app) else { throw Refused(why: "Tệp tải về bị hỏng. Dock Studio sẽ thử lại sau.") }
             var code: SecStaticCode?
             guard let rule, SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
                   SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode), rule) == errSecSuccess
             else { throw Refused(why: "Bản tải về không đúng chữ ký của Dock Studio nên đã bị bỏ.") }
             // Số bản nằm trong phần đã ký, nên không thể đưa bản cũ ra giả làm bản mới.
-            guard b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version, newer(version, than: current) else { throw Refused(why: "Số bản trong tệp tải về không khớp nên đã bị bỏ.") }
+            guard b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == r.version, newer(r.version, than: current) else { throw Refused(why: "Số bản trong tệp tải về không khớp nên đã bị bỏ.") }
             return app
         } catch { try? FileManager.default.removeItem(at: box); throw error }
     }
@@ -136,6 +137,13 @@ import SwiftUI
             AppDelegate.shared.relaunch()
         } catch { step = .failed("macOS không cho thay app. Bạn tải bản mới từ trang GitHub rồi chép đè giúp.") }
     }
+}
+
+/// Theo dõi phần đã tải. Bản async của `download` không báo số byte nên đọc `progress` của tác vụ; macOS 12 không có lời gọi này thì chỉ thiếu con số.
+private final class Watcher: NSObject, URLSessionTaskDelegate {
+    private let tell: (Double) -> Void; private var eye: NSKeyValueObservation?
+    init(_ f: @escaping (Double) -> Void) { tell = f }
+    @available(macOS 13, *) func urlSession(_ s: URLSession, didCreateTask t: URLSessionTask) { eye = t.progress.observe(\.fractionCompleted) { [tell] p, _ in tell(min(1, p.fractionCompleted)) } }
 }
 
 struct UpdateSection: Seen {
@@ -160,7 +168,7 @@ struct UpdateSection: Seen {
         case .checking: "Đang hỏi GitHub"
         case .latest: "Bạn đang dùng bản mới nhất"
         case .found: "Đã có bản \(u.release?.version ?? "")"
-        case .loading: "Đang tải bản \(u.release?.version ?? "")"
+        case .loading: "Đang tải bản \(u.release?.version ?? ""), \(Int(u.part * 100))%"
         case .ready: "Bản \(u.release?.version ?? "") đã tải xong"
         case .failed(let t): t
         }

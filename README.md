@@ -4,7 +4,7 @@
 
 Thay dock mặc định của macOS bằng một dock có phong cảnh, tiện ích và cả thú nuôi. Hoàn toàn miễn phí.
 
-**[Tải Dock Studio](https://github.com/kiichingo/dock-studio/releases/latest)** · Mac chip Apple từ macOS 14 · Mac chip Intel từ macOS 12.3 · [Có gì mới](CHANGELOG.md)
+**[Tải Dock Studio](https://github.com/leolionart/dock-studio/releases/latest)** · Mac chip Apple từ macOS 14 · Mac chip Intel từ macOS 12.3 · [Có gì mới](CHANGELOG.md)
 
 ![Mười giao diện lịch sử Việt Nam](docs/09-lich-su.png)
 
@@ -21,12 +21,12 @@ Thay dock mặc định của macOS bằng một dock có phong cảnh, tiện �
 - **11 tiện ích trên dock.** Bài đang phát từ Spotify, Apple Music, YouTube, SoundCloud và các trình phát khác, lịch kèm âm lịch, đồng hồ, thời tiết, tình trạng máy, hẹn giờ tập trung, bảng nhớ tạm, ghi âm, chụp và quay màn hình, hạn mức AI (Claude, Codex, Antigravity, Copilot hoặc tự thêm), thú nuôi.
 - **Tiện ích tự nạp.** Bỏ một tệp JSON hoặc script vào thư mục là có thêm một thẻ trên dock, không phải dựng lại app. [Cách viết](docs/TIEN-ICH-TU-NAP.md).
 - **Menu theo từng app.** Bấm chuột phải là có lệnh của chính app đó: cửa sổ mới, tab mới, mở gần đây và cả thanh menu.
-- **12 bạn thú,** có cả Nô, bé Chow Chow đen. Nuôi được tám con, bật tắt riêng từng con, rê chuột vào thì phóng to, sáu trò để chơi cùng.
+- **12 bạn thú,** có cả Nô, bé Chow Chow đen, và ba mèo vẽ bằng hình thật. Nuôi được tám con, bật tắt riêng từng con, rê chuột vào thì phóng to, sáu trò để chơi cùng.
 - Kéo thả để thêm, đổi chỗ, bỏ app và tiện ích, các biểu tượng trượt nhường chỗ cho nhau. Dock luôn hiện, tự ẩn, hoặc né cửa sổ. Cửa sổ nằm được giữa phong cảnh và thú.
 
 ## Cài đặt
 
-1. Tải tệp `.zip` ở [trang tải](https://github.com/kiichingo/dock-studio/releases/latest), mở ra, kéo **Dock Studio** vào thư mục Applications.
+1. Tải tệp `.zip` ở [trang tải](https://github.com/leolionart/dock-studio/releases/latest), mở ra, kéo **Dock Studio** vào thư mục Applications.
 2. Mở app. Lần đầu macOS sẽ chặn vì app chưa được Apple xác nhận (chưa notarize).
 3. Vào **System Settings > Privacy & Security**, kéo xuống dưới, bấm **Open Anyway** cạnh dòng Dock Studio.
 
@@ -81,6 +81,6 @@ Cần Xcode 26, hoặc Command Line Tools có SDK macOS 26. Chạy `./build.sh`,
 
 ## Nguồn hình
 
-Thú nuôi và một số nhân vật dùng [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) của Microsoft, giấy phép MIT ([bản gốc](Assets/fluent/LICENSE.txt)). Nô (Chow Chow) cắt từ bảng minh hoạ riêng của chủ nhân bé, không thuộc Fluent Emoji. Phần còn lại vẽ riêng cho app.
+Thú nuôi và một số nhân vật dùng [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) của Microsoft, giấy phép MIT ([bản gốc](Assets/fluent/LICENSE.txt)). Nô (Chow Chow) cắt từ bảng minh hoạ riêng của chủ nhân bé; Mèo đen, Mèo Anh và Mèo áo hoa vẽ bằng Google Flow theo ảnh mèo thật. Bốn con này không thuộc Fluent Emoji. Phần còn lại vẽ riêng cho app.
 
 Dock Studio là dự án cá nhân, không liên quan tới Apple hay các thương hiệu có biểu tượng xuất hiện trong ảnh.

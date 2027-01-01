@@ -1,0 +1,68 @@
+name: Phát hành
+
+# Đẩy lên main: dựng app, số phiên bản chưa có Release thì phát hành luôn. App đã cài tự thấy bản mới.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Đọc phiên bản
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\([^<]*\).*/\1/p' build.sh)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          published=true
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" --silent 2>/dev/null || published=false
+          [[ "$published" == true ]] || ./tools/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "Dock Studio $version, đã phát hành: $published" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Nạp chứng chỉ ký
+        env:
+          CODESIGN_P12: ${{ secrets.CODESIGN_P12 }}
+          CODESIGN_PASSWORD: ${{ secrets.CODESIGN_PASSWORD }}
+        run: ./tools/import-codesign.sh
+
+      # app chỉ nhận bản cập nhật có đúng chữ ký ghim trong Update.swift
+      - name: Dựng, ký, kiểm chữ ký
+        run: |
+          requirement="$(sed -n 's/.*signature = #"\(.*\)"#.*/\1/p' Sources/Update.swift)"
+          SIGN_ID="$(sed -n 's/.*leaf = H"\([0-9a-fA-F]*\)".*/\1/p' <<< "$requirement")"
+          [[ ${#SIGN_ID} -eq 40 ]]
+          export SIGN_ID
+          ./build.sh
+          app="$HOME/Library/Caches/ben-build/Dock Studio.app"
+          codesign --verify --strict --all-architectures -R="$requirement" "$app"
+          mkdir -p out
+          ditto -c -k --keepParent "$app" "out/Dock-Studio-${{ steps.version.outputs.version }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dock-Studio-${{ steps.version.outputs.version }}-${{ github.sha }}
+          path: out/
+          retention-days: 14
+
+      # chỉ phát hành khi phiên bản mới, để không đổi tệp của bản người dùng đã tải
+      - name: Phát hành
+        if: steps.version.outputs.published == 'false' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Dock Studio $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
