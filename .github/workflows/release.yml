@@ -15,8 +15,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 45
+    # máy Intel: vẫn dựng đủ hai loại chip, và ít phải xếp hàng hơn macos-26 (chip Apple)
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
