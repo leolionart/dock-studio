@@ -33,7 +33,7 @@ struct DockLive: Seen {
     private let H = DockController.windowH, M = DockController.margin
     var seen: some View {
         let th = Store.shared.theme, k = state.k, h = state.height, w = max(1, state.total), x0 = state.x0, p = Pets.shared, y = H - M - h - Scene.head * k
-        let pets = state.primary && !p.hidden && !p.actors.isEmpty, scene = th.id != .ben && Scene.moves(th.id), n = pets || th.live || th.reactive ? state.frame : 0
+        let pets = state.primary && !p.away && !p.actors.isEmpty, scene = th.id != .ben && Scene.moves(th.id), n = pets || th.live || th.reactive ? state.frame : 0
         let playing = scene && Music.shared.playing, cars = scene ? Apps.shared.running.count : 0, groups = th.id == .khay ? groups : [], shape = DockShape(radius: th.radius * k, pixel: th.pixel)
         // Khung vẽ rộng hơn dock một đoạn cho lửa, nước và thú, nhưng không bao giờ rộng hơn cửa sổ.
         let pad = 60.0, L = max(0, x0 - pad), R = max(L + 1, min(max(state.wide, 1), x0 + w + pad))

@@ -356,14 +356,16 @@ final class DockController: NSObject {
         let pT = inside ? 1.0 : 0.0
         if inside { state.cursor = ((mouse.x - state.x0) / max(1, state.total)).clamped(0, 1) }
         if abs(state.pull - pT) > 0.01 { state.pull += (pT - state.pull) * (1 - exp(-dt * 5)); if th.live || th.reactive { busy = true } }
-        let pets = state.primary && state.reveal > 0.02 && !Pets.shared.actors.isEmpty && !Pets.shared.hidden
+        let pets = state.primary && state.reveal > 0.02 && !Pets.shared.actors.isEmpty && !Pets.shared.away
         if pets { Pets.shared.step(still && !Pets.shared.busy ? 0.0001 : dt, state, mouse: mouse, inside: inside); if !still || busy, !(th.id == .ben), t - drawn > 0.0125, !th.live { drawn = t; state.frame &+= 1 } }
         let live = th.id != .ben && state.reveal > 0.02 && (th.live || (th.reactive && state.pull > 0.01))
         // Cảnh nền vẽ đúng 60 hình mỗi giây, kể cả khi màn hình chạy 120.
         if live && !still { if visible, !busy, !inside { pace.tick(dt, t, mode: cfg.smooth) }; state.time += dt; if t - drawn > pace.gap { drawn = t; state.frame &+= 1 } }
         if busy || inside { link?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120) }
         else if (river || live || pets) && !still || t < petUntil {
-            link?.preferredFrameRateRange = CAFrameRateRange(minimum: pace.rate, maximum: 60, preferred: pace.rate)
+            // Chỉ có thú thì vẽ theo mức cử động của chúng.
+            let calm = river || live || t < petUntil ? 60 : Pets.shared.rate, r = min(pace.rate, calm)
+            link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: calm, preferred: r)
         }
         else { link?.isPaused = true }
     }

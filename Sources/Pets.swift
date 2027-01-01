@@ -86,6 +86,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     @ObservationIgnored var game: Game?
     @ObservationIgnored var hover: String?            // con đang có chuột ở trên
     @ObservationIgnored private var acc = 0.0
+    var load = Load()
     private var st: Store { Store.shared }
     var list: [PetData] { st.config.pets }
     static let limit = 8
@@ -102,6 +103,27 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         guard newValue != st.config.petsHidden else { return }
         game = nil; for a in actors { a.placed = false; a.act = .idle; a.left = 1; a.hearts = []; a.cared = false; settle(a) }
         if newValue { for d in shown { edit(d.id) { $0.seen = Date() } } }; st.config.petsHidden = newValue; newValue ? refresh() : wakeUp() } }
+    /// Máy quá tải: cả đàn ngủ, hoặc tạm ẩn. Không đụng vào cài đặt ẩn hiện của người dùng.
+    private var nap: Bool { load.heavy && st.config.strain == .sleep }
+    var away: Bool { hidden || (load.heavy && st.config.strain == .hide) }
+    /// Vừa chuyển sang quá tải, hay vừa nhẹ lại. Con đang được chơi, cho ăn hay vuốt ve thì xong mới ngủ.
+    func strained() {
+        if load.heavy, st.config.strain != .none, game != nil, game?.user == false { endGame(cheer: false) }
+        for a in actors where !a.cared && a.y == 0 {
+            if nap, [.idle, .sit, .lie, .walk, .run].contains(a.act) { set(a, .lie, 1) } else if !load.heavy, a.act == .sleep { a.left = 0 }
+        }
+        refresh()
+    }
+    /// Số hình mỗi giây đủ cho mức cử động lúc này: chạy nhảy 60, đi thong thả hay ngồi nằm 30, cả đàn ngủ 12.
+    var rate: Float {
+        if game != nil { return 60 }
+        var r: Float = 12
+        for a in actors {
+            let moving = ![.idle, .sit, .lie, .sleep, .walk].contains(a.act) || a.y > 0 || a.roll > 0 || a.spin > 0 || a.wind > 0 || a.face != a.turn || a.fade < 1 || abs(a.sq) > 0.01 || !a.hearts.isEmpty || a.zoom != 1
+            if moving { return 60 }; if a.act != .sleep || a.v != 0 { r = 30 }
+        }
+        return r
+    }
     /// Tắt bật riêng một con. Lúc tắt, con đó nghỉ hẳn nên không đói hay buồn thêm.
     func turn(_ id: String, on: Bool) {
         guard let d = data(id), d.off == on else { return }
@@ -121,9 +143,9 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     }
     private func refresh() { var m: [String: String] = [:]; for d in list { m[d.id] = text(d) }; if m != mood { mood = m } }
     private func text(_ d: PetData) -> String {
-        if hidden || d.off { return "Đang ẩn" }
+        if hidden || d.off { return "Đang ẩn" }; if away { return "Tạm ẩn cho nhẹ máy" }
         guard let a = actor(d.id) else { return "" }
-        switch a.act { case .sleep: return "Đang ngủ"; case .eat: return "Đang ăn"; case .play: return game?.kind.title ?? "Đang chơi"; case .held: return "Được bế"; case .happy: return "Thích lắm"; default: break }
+        switch a.act { case .sleep: return nap ? "Ngủ cho nhẹ máy" : "Đang ngủ"; case .eat: return "Đang ăn"; case .play: return game?.kind.title ?? "Đang chơi"; case .held: return "Được bế"; case .happy: return "Thích lắm"; default: break }
         return d.food < 28 ? "Đói bụng" : d.rest < 22 ? "Buồn ngủ" : d.joy < 28 ? "Muốn chơi" : d.joy > 72 ? "Vui vẻ" : "Bình thường"
     }
     func adopt(_ k: PetKind) { guard list.count < Pets.limit else { return }; hidden = false; let d = PetData(kind: k, name: k.defaultName); st.config.pets.append(d); selected = d.id; sync(); set(actor(d.id)!, .happy, 2) }
@@ -149,7 +171,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
     func nap(_ id: String) { guard let a = actor(id) else { return }; if game?.lead == id { endGame(cheer: false) }; a.cared = false; a.act == .sleep ? set(a, .sit, 3) : set(a, .sleep, 900) }
 
     /// Người dùng đang chơi, cho ăn, vuốt ve hay bế thú. Dock ở chế độ ẩn vẫn hiện tới khi xong.
-    var busy: Bool { !hidden && (game?.user == true || actors.contains { $0.cared }) }
+    var busy: Bool { !away && (game?.user == true || actors.contains { $0.cared }) }
     /// Người dùng bấm sang cửa sổ khác: thôi giữ dock. Trò đang chơi chạy tiếp tới khi dock ẩn hẳn.
     func unhold() { game?.user = false; for a in actors where a.act != .held { a.cared = false } }
     /// Dock vừa ẩn hẳn: đưa thú về mặt đất để lần sau hiện ra không thấy nó lơ lửng.
@@ -278,10 +300,10 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         guard a.left <= 0, a.act != .held, a.act != .fall, a.act != .play, a.y == 0 else { return }
         a.cared = false
         // Chọn việc tiếp theo
-        let hour = River.hour, night = hour >= 23 || hour < 5.5, rest = d?.rest ?? 60, tired = rest < 22 || (night && rest < 96) || Focus.shared.active
+        let hour = River.hour, night = hour >= 23 || hour < 5.5, rest = d?.rest ?? 60, tired = rest < 22 || (night && rest < 96) || Focus.shared.active || nap
         if a.act == .sleep && !tired && rest > 85 || a.act == .sleep && a.left < -1 && !tired { set(a, .sit, 3); return }
         if a.act == .walk || a.act == .run { a.left = 6; return }
-        if crowded(a), a.act != .sleep { a.goal = spot(a); set(a, .walk, 20); return }       // đứng chồng lên bạn thì đi chỗ khác
+        if crowded(a), a.act != .sleep, !nap { a.goal = spot(a); set(a, .walk, 20); return }       // đứng chồng lên bạn thì đi chỗ khác
         if tired { set(a, a.act == .lie || a.act == .sleep ? .sleep : .lie, a.act == .lie ? 120 : 2.5); return }
         if inside, Double.random(in: 0...1) < 0.2, abs(mouse.x - a.x) > 120 { a.goal = (mouse.x + (a.x < mouse.x ? -60 : 60)).clamped(lo, hi); set(a, .run, 9); return }
         switch Double.random(in: 0...1) {
@@ -294,7 +316,7 @@ extension PetKind { var fetches: Bool { cat || dog || self == .fox } }
         default: set(a, .idle, .random(in: 1.5...4)) }
     }
 
-    func hit(_ p: CGPoint, _ k: Double) -> PetActor? { hidden ? nil : (actors.filter { $0.id != hover } + actors.filter { $0.id == hover }).last { a in let z = drawn(a, k); return abs(p.x - a.x) < (a.zoom > 1.2 ? 20 : 27) * z && a.sink < 0.9 && p.y > a.ground + a.y - 1 && p.y < a.ground + a.y + 50 * z * (1 - a.sink * 0.6) } }
+    func hit(_ p: CGPoint, _ k: Double) -> PetActor? { away ? nil : (actors.filter { $0.id != hover } + actors.filter { $0.id == hover }).last { a in let z = drawn(a, k); return abs(p.x - a.x) < (a.zoom > 1.2 ? 20 : 27) * z && a.sink < 0.9 && p.y > a.ground + a.y - 1 && p.y < a.ground + a.y + 50 * z * (1 - a.sink * 0.6) } }
 }
 
 // MARK: - Vẽ trên dock

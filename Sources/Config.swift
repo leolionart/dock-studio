@@ -143,6 +143,7 @@ struct Config: Codable {
     var pets: [PetData] = []
     var petSize = 1.0
     var petsHidden = false
+    var strain = Strain.sleep   // thú làm gì khi máy quá tải
     var quotas = ["claude", "codex"]       // dịch vụ trên thẻ hạn mức, theo thứ tự
     var addedPet = false
 }

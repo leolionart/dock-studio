@@ -33,8 +33,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleExecutable</key><string>Ben</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.3.0</string>
-<key>CFBundleVersion</key><string>18</string>
+<key>CFBundleShortVersionString</key><string>1.3.1</string>
+<key>CFBundleVersion</key><string>19</string>
 <key>CFBundleDevelopmentRegion</key><string>vi</string>
 <key>LSMinimumSystemVersion</key><string>$MIN</string>
 <key>LSMinimumSystemVersionByArchitecture</key><dict><key>arm64</key><string>14.0</string><key>x86_64</key><string>$MIN</string></dict>
@@ -59,9 +59,12 @@ if [[ ! -f $OUT/AppIcon.icns || Sources/App.swift -nt $OUT/AppIcon.icns ]]; then
 fi
 cp $OUT/AppIcon.icns "$APP/Contents/Resources/"
 cp Assets/shortcut/nhap-ghi-am.shortcut "$APP/Contents/Resources/"; cp -R Assets/pets "$APP/Contents/Resources/"; cp -R Assets/cast "$APP/Contents/Resources/"; cp -R Assets/widgets "$APP/Contents/Resources/"; cp Assets/fluent/LICENSE.txt "$APP/Contents/Resources/pets/LICENSE-fluent-emoji.txt"
+# Phần đọc bài đang phát, do /usr/bin/perl nạp nên phải có cả arm64e.
+xcrun clang -fobjc-arc -O2 -dynamiclib -isysroot $SDK -arch arm64 -arch arm64e -arch x86_64 -mmacosx-version-min=$MIN -framework Foundation Helper/dang-phat.m -o "$APP/Contents/Resources/dang-phat.dylib"
 /usr/bin/xattr -cr "$APP"
 # Ký bằng chứng chỉ có sẵn thì quyền đã cấp (Trợ năng, quay màn hình, micro) còn nguyên sau mỗi lần cài.
 ID=${SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}
+codesign --force --timestamp=none --sign "${ID:--}" "$APP/Contents/Resources/dang-phat.dylib"
 codesign --force --timestamp=none --sign "${ID:--}" "$APP"
 echo "Xong: $APP"
 if [[ $1 == install ]]; then

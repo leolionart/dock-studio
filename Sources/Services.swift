@@ -197,6 +197,7 @@ enum Script {
     @ObservationIgnored private var artKey = ""
     @ObservationIgnored private var tab = ""
     @ObservationIgnored private var ears = ("", 0)
+    @ObservationIgnored let system = NowPlaying()
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var reading = false
 
@@ -212,6 +213,18 @@ enum Script {
             self.clear()
         }
         for s in [Source.spotify, .apple] where isRunning(s) { refresh(s) }
+        system.onChange = { [weak self] in guard let self, let s = self.source, s.kind == .window else { return }; _ = self.told(s, on: nil) }
+    }
+    /// Lấy tên bài, tác giả, ảnh bìa mà app này báo cho macOS. `on` là nil khi chính macOS vừa báo đổi.
+    private func told(_ s: Source, on: Bool?) -> Bool {
+        let i = system.item; guard i.app == s.id, !i.title.isEmpty else { return false }
+        if playing, let c = source, c.kind == .script { return true }
+        source = s; raw = i.title; tab = ""; artKey = i.title
+        setTrack(i.title, i.artist.isEmpty ? s.app : i.artist, i.album)
+        duration = i.duration; position = i.position + (i.playing ? Date().timeIntervalSince(i.stamp) : 0); stamp = Date()
+        if art !== i.art { art = i.art }; allowed = true
+        let p = on ?? i.playing; if playing != p { playing = p }
+        return true
     }
     private func isRunning(_ s: Source) -> Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: s.id).isEmpty }
 
@@ -249,6 +262,7 @@ enum Script {
     @ObservationIgnored private var asking = false
     private func heard(_ on: Set<String>) {
         turn += 1
+        if source?.kind != .window || Player.gecko.contains(source!.id) { system.stop() }
         if playing, let s = source, s.kind == .script { ears = ("", 0); return }
         let cur = source?.kind == .script ? nil : source?.id
         guard let id = cur.flatMap({ on.contains($0) ? $0 : nil }) ?? on.sorted().first(where: { Player.kind($0).map { $0 != .script } ?? false }) else {
@@ -261,10 +275,11 @@ enum Script {
     private func read(_ id: String, on: Bool) {
         guard !reading, let kind = Player.kind(id), let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else { return }
         if kind == .window {
+            if !Player.gecko.contains(id) { system.start(); if told(Source(id: id), on: on) { return } }
             reading = true; let pid = app.processIdentifier
             Self.ear.async {
                 let w = Player.windowTitle(pid)
-                DispatchQueue.main.async { self.reading = false; let s = Source(id: id)
+                DispatchQueue.main.async { self.reading = false; let s = Source(id: id); if self.told(s, on: on) { return }
                     if Player.gecko.contains(id) { if let p = w.flatMap(Player.gecko) { self.show(p, s, on, "") } }
                     else { self.show(.init(site: "", title: w.flatMap { $0 == s.app ? nil : $0 } ?? "Đang phát"), s, on, "") } }
             }
@@ -381,6 +396,9 @@ enum Script {
     private func other(_ s: Source, _ c: String) {
         let again = { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.refresh(s) } }
         guard s.kind == .vlc || s.kind == .quicktime else {
+            let at = c.hasPrefix("set player position to ") ? c.split(separator: " ").last : nil
+            if system.item.app == s.id, system.send(at.map { "seek \($0)" } ?? (c == "playpause" ? "toggle" : c == "next track" ? "next" : "previous")) { if c == "playpause" { playing.toggle(); stamp = Date(); ears = ("", 0) }; return }
+            guard at == nil else { return }
             guard AXIsProcessTrusted() else { openPrivacy("Accessibility"); return }
             Player.key(c); if c == "playpause" { playing.toggle(); ears = ("", 0) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.refresh(s) } }
             return

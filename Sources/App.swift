@@ -107,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         every(2) { if self.uses(.system) { SystemStats.shared.tick() } }
         every(2) { if self.uses(.music), !self.fakeMouse || ProcessInfo.processInfo.environment["BEN_MEDIA"] == "nghe" { let a = CACurrentMediaTime(); Music.shared.listen(); if ProcessInfo.processInfo.environment["BEN_LOG"] != nil { print("NGHE", String(format: "%.2f ms", (CACurrentMediaTime() - a) * 1000), Music.shared.title, Music.shared.playing, Music.shared.source?.name ?? ""); fflush(stdout) } } }
         every(5) { [weak self] in self?.refreshMine() }
+        if ProcessInfo.processInfo.environment["BEN_SELFTEST"] == nil { every(Load.gap) { [weak self] in if Pets.shared.load.tick() { Pets.shared.strained(); self?.docks.forEach { $0.minuteTick(); $0.sync() } } } }
         every(0.8) { if self.uses(.clipboard) { Clipboard.shared.tick() } }
         every(60) { Updater.shared.tick() }; DispatchQueue.main.asyncAfter(deadline: .now() + 20) { Updater.shared.tick() }
         every(30) { [weak self] in self?.refreshWidgets(); Trash.shared.tick(); Agenda.shared.reload(); self?.docks.forEach { $0.minuteTick() } }
@@ -322,6 +323,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         check("lời hỏi trình duyệt ngăn cột đúng cách", [false, true].allSatisfy { let t = Player.tabScript("com.google.Chrome", safari: $0); return t.contains("set sep to character id 9\ntell") && !t.contains("& tab &") })
         check("chọn tab có bài, giữ tab lần trước", Player.pick(tabs, last: "")?.page.title == "Me at the zoo" && Player.pick(tabs, last: "https://vimeo.com/1")?.page.title == "Phim" && Player.pick("", last: "") == nil)
         check("Firefox: đọc tên cửa sổ, bỏ cửa sổ riêng tư", Player.gecko("Me at the zoo - YouTube — Mozilla Firefox")?.title == "Me at the zoo" && Player.gecko("Me at the zoo - YouTube — Mozilla Firefox Private Browsing") == nil && Player.gecko("Hộp thư — Mozilla Firefox") == nil)
+        let np = NowPlaying(), row = { (x: String) in np.read(Data(x.utf8)) }
+        check("đọc bài macOS báo", row(#"{"app":"a.b","title":"Bài","artist":"Ca sĩ","album":"","duration":200,"position":3.5,"playing":true}"#) && np.item.artist == "Ca sĩ" && np.item.duration == 200 && np.item.playing && !row(#"{"app":"a.b","title":"Bài khác","art":"AAAA"}"#) && !row("hỏng"))
         check("tiến trình phụ quy về đúng trình duyệt", Player.owner("com.google.Chrome.helper", running: ["com.google.Chrome", "com.google.Chrome.helper", "com.google"]) == "com.google.Chrome" && Player.owner("com.anthropic.claudefordesktop.helper", running: ["com.anthropic.claudefordesktop", "com.anthropic.claudefordesktop.helper"]) == nil && Player.owner("com.apple.WebKit.GPU", running: []) == nil)
         let grouped = ThemeGroup.allCases.flatMap(\.ids)
         check("mỗi giao diện nằm đúng một nhóm", grouped.count == ThemeID.allCases.count && Set(grouped) == Set(ThemeID.allCases))
@@ -494,8 +497,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ("Né: dời cửa sổ đi thì hiện", { low(f.midY) }, { !c.hiddenNow }),
             ("Né: cửa sổ Cài đặt của app cũng né", { t.orderOut(nil); self.openSettings(.dock); self.settings?.setFrameOrigin(NSPoint(x: f.midX - 380, y: f.minY + 10)) }, { c.hiddenNow }),
             ("Luôn hiện: có cửa sổ đè vẫn hiện", { s.config.hideMode = .always }, { !c.hiddenNow }),
-            ("Hình thú được vẽ lại liên tục", { PetLayer.draws = 0 }, { print("  vẽ \(PetLayer.draws) lần trong 1,3 giây"); return PetLayer.draws > 50 }),
-            ("Hình thú được vẽ lại ở giao diện không có cảnh động", { s.config.theme = .kinh; PetLayer.draws = 0 }, { print("  vẽ \(PetLayer.draws) lần"); return PetLayer.draws > 50 }),
+            ("Hình thú được vẽ lại liên tục", { PetLayer.draws = 0 }, { print("  vẽ \(PetLayer.draws) lần trong 1,3 giây"); return PetLayer.draws > 10 }),
+            ("Hình thú được vẽ lại ở giao diện không có cảnh động", { s.config.theme = .kinh; PetLayer.draws = 0 }, { print("  vẽ \(PetLayer.draws) lần"); return PetLayer.draws > 10 }),
+            ("Máy quá tải thì thú nằm xuống", { s.config.petsHidden = false; let p = Pets.shared; p.unhold(); p.endGame(cheer: false); for _ in 0..<3 { _ = p.load.feed(cpu: 0.95, hot: false, full: false) }; p.strained() }, { Pets.shared.load.heavy && Pets.shared.actors.allSatisfy { $0.act == .lie || $0.act == .sleep } }),
+            ("", {}, { true }), ("", {}, { true }),
+            ("Cả đàn ngủ thì vẽ thưa", { PetLayer.draws = 0 }, { print("  vẽ \(PetLayer.draws) lần trong 1,3 giây"); return Pets.shared.actors.allSatisfy { $0.act == .sleep } && (5...25).contains(PetLayer.draws) }),
+            ("Chọn ẩn thì thú tạm ẩn, cài đặt ẩn hiện giữ nguyên", { s.config.strain = .hide; Pets.shared.strained() }, { Pets.shared.away && !Pets.shared.hidden }),
+            ("Máy nhẹ lại thì thú hiện lại", { for _ in 0..<6 { _ = Pets.shared.load.feed(cpu: 0.2, hot: false, full: false) }; Pets.shared.strained(); c.sync() }, { !Pets.shared.away && !Pets.shared.load.heavy }),
+            ("Chọn cho ngủ, nhẹ máy thì thú thức dậy", { s.config.strain = .sleep }, { let h = River.hour; return h >= 23 || h < 5.5 || Pets.shared.actors.contains { $0.act != .sleep } }),
         ]
         func run(_ i: Int) {
             if c.panel.frame.minY != f.minY { print("MEP", c.panel.frame.minY, c.screen.visibleFrame.minY) }
@@ -532,6 +541,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let p = Pets.shared, st = c.state, m = CGPoint(x: 0, y: -999); func run(_ n: Int) { for _ in 0..<n { p.step(1 / 60, st, mouse: m, inside: false) } }
         guard let a = p.actors.first else { check("có thú trên dock", false); return }
         if let d = ProcessInfo.processInfo.environment["BEN_FILM"] { MainActor.assumeIsolated { film(p, st, d) }; return }
+        var few = Load(); let up = (0..<3).map { _ in few.feed(cpu: 0.9, hot: false, full: false) }; _ = few.feed(cpu: 0.7, hot: false, full: false); let down = (0..<6).map { _ in few.feed(cpu: 0.3, hot: false, full: false) }
+        check("quá tải: vào sau 3 lần, ra sau 6 lần", up == [false, false, true] && down == [false, false, false, false, false, true])
+        var odd = Load(); check("quá tải: bận chập chờn thì bỏ qua", !(0..<12).contains { odd.feed(cpu: $0 % 3 == 0 ? 0.2 : 0.95, hot: false, full: false) })
         check("có thú trên dock", p.list.count == 1); run(5); func mid() -> CGPoint { CGPoint(x: a.x, y: a.ground + a.y + 18 * p.scale(a, st.k)) }
         let bond = p.list[0].bond; var q = mid(); v.mouseDown(with: ev(.leftMouseDown, q)); v.mouseUp(with: ev(.leftMouseUp, q)); check("bấm để vuốt ve", p.list[0].bond > bond && a.act == .happy); run(150)
         q = mid(); v.mouseDown(with: ev(.leftMouseDown, q)); v.mouseDragged(with: ev(.leftMouseDragged, CGPoint(x: q.x + 120, y: q.y + 90))); check("nhấc lên", a.act == .held && a.y > 40)

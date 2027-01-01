@@ -33,6 +33,8 @@ Trò chơi ở `Sources/Play.swift`: thêm một trò thì thêm vào `PlayKind`
 
 `Sources/Player.swift` hỏi CoreAudio app nào đang phát ra tiếng (`audible`), rồi mới đọc tên bài: trình duyệt thì qua AppleScript (`tabScript`, chỉ giữ tab thuộc danh sách `sites`), VLC và QuickTime qua AppleScript, app khác tự khai là nhạc hoặc video thì lấy tên cửa sổ. Thêm một trang thì thêm vào `sites`. Nút dừng, chuyển bài trên trình duyệt gửi phím phát nhạc của bàn phím. Thử giao diện: `BEN_MEDIA=$'true\thttps://www.youtube.com/watch?v=…\tTên - YouTube'`; `BEN_MEDIA=nghe` để nghe thật khi có `BEN_MOUSE`.
 
+App nhạc không có cách hỏi riêng (HA Music, TIDAL, IINA…) thì đọc bài mà chính nó báo cho macOS. Từ macOS 15.4, MediaRemote chỉ trả lời tiến trình của Apple, nên `Sources/NowPlaying.swift` chạy `/usr/bin/perl` nạp `Helper/dang-phat.m` (dựng thành `Resources/dang-phat.dylib`). Tiến trình này chỉ chạy khi cần, in một dòng JSON mỗi lần đổi bài, nhận lệnh phát và tua qua stdin. Đây là API riêng của Apple, bản macOS sau có thể chặn; khi đó thẻ nhạc quay về đọc tên cửa sổ.
+
 ## Menu của từng app
 
 `Sources/AppMenu.swift` đọc thanh menu của app qua quyền Trợ năng, menu con chỉ đọc khi mở tới (`LazyMenu`), bấm bằng `AXPress` sau khi đưa app lên trước. `BEN_LOG=menu` in menu của mọi app đang chạy, không in tên cửa sổ.
@@ -135,6 +137,12 @@ Cài đặt, mục Tiện ích: kéo thẻ xuống dock để thêm, kéo trên 
 ## Hạn mức AI
 
 `Sources/Quota.swift`. Codex: `codex app-server`, gọi `account/rateLimits/read`. Claude: `claude -p /usage --output-format json`, đọc các dòng "Current session" và "Current week"; đây là chữ cho người đọc nên có thể đổi theo bản Claude Code. Không đọc file đăng nhập hay Keychain. Hỏi mười phút một lần khi thẻ ở trên dock. `BEN_QUOTA=1` dùng số mẫu.
+
+## Nhịp vẽ và quá tải
+
+Khi chỉ có thú cử động, `DockController.step` lấy số hình mỗi giây từ `Pets.rate`. Thêm động tác mới cần mượt thì thêm vào điều kiện `moving` ở đó. Cảnh động, rê chuột và dock đang ẩn hiện vẫn theo nhịp cũ.
+
+`Load` (`Sources/Strain.swift`) xem CPU cả máy, nhiệt và bộ nhớ mỗi 5 giây; vừa đổi trạng thái thì gọi `Pets.strained()`. Ẩn vì quá tải đi qua `Pets.away`, không ghi vào `petsHidden`. Bài tự kiểm không chạy nhịp này mà gọi thẳng `feed`.
 
 ## Phát hành
 

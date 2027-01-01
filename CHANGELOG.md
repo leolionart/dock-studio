@@ -2,6 +2,12 @@
 
 Bản mới nhất ở trên cùng. Tải tại [trang phát hành](https://github.com/leolionart/dock-studio/releases).
 
+## 1.3.1 (01/01/2027)
+
+- Nhẹ máy hơn: số hình mỗi giây theo mức cử động của thú. Chạy nhảy 60, đi thong thả hay ngồi nằm 30, cả đàn ngủ 12.
+- Máy quá tải thì thú tự đi ngủ, nhẹ lại thì thức dậy. Trong Cài đặt chọn được: cho ngủ, ẩn thú, hoặc không làm gì.
+- Thẻ nhạc hiện đủ tên bài, tác giả, ảnh bìa và thanh thời gian với HA Music và các app nhạc khác có báo bài cho macOS. Bấm phát, chuyển bài, tua cũng đi thẳng tới app đó.
+
 ## 1.3.0 (01/01/2027)
 
 - Thêm Nô, bé Chow Chow đen: đi, chạy, ngồi nghiêng đầu, xin ăn, ngửa bụng khi được vuốt ve, ngủ phồng bong bóng mũi, giận dỗi khi lâu không được chơi.
