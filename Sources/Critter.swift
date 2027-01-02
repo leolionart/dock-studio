@@ -95,7 +95,7 @@ struct Breed {
     static let all: [PetKind: Breed] = [
         .tabby: Breed(), .calico: Breed(),
         .black: Breed(L: 34, step: 8.5, speed: 22, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(7.6, 16)),
-        .gray: Breed(L: 34, step: 8.5, speed: 23, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(7.6, 16)),
+        .gray: Breed(L: 34, step: 8.5, speed: 23, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(6.2, 12.6)),
         .british: Breed(L: 36, step: 8.5, speed: 17, size: 1.0, reach: 28, neck: pt(13.6, 15.6), big: 1, front: pt(13.6, 21.2), hind: pt(21.2, 21.2), leg: 8.4, belly: 25.4, mouth: pt(7.6, 16)),
         .fox: Breed(step: 11, speed: 28, tail: pt(23.4, 17.4)),
         .corgi: Breed(L: 34, step: 7, speed: 24, size: 1.0, reach: 28, neck: pt(9.6, 12.6), big: 1.2, front: pt(9.7, 20), hind: pt(24.7, 20.4), leg: 5.6, belly: 22.4, tail: pt(25.6, 14.6), eye: pt(7.4, 9.5), er: pt(0.8, 1.2), blush: pt(8.6, 11.9), mouth: pt(4.2, 12.6)),

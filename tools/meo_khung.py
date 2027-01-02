@@ -13,7 +13,7 @@ from meo_cat import sheet
 
 who, src, out = sys.argv[1:4]
 KIND = {'muc': 'black', 'bo': 'british', 'su': 'gray'}[who]
-U = 20.7 / {'muc': 1, 'bo': 1.05, 'su': 1}[who]             # điểm ảnh một đơn vị ở bảng đứng; Bơ béo nên to hơn một chút
+U = 20.7 / {'muc': 1, 'bo': 1.05, 'su': .92}[who]           # điểm ảnh một đơn vị ở bảng đứng; Bơ béo nên to hơn một chút, Su chân dài nên thu lại
 
 
 def save(name, f): write(f'{out}/{KIND}-{name}.png', f)
@@ -33,8 +33,8 @@ def rest(f):
 # mỗi chân: cột trái, cột phải, chỗ chân ra khỏi bụng (ff trước xa, fn trước gần, hf sau xa, hn sau gần)
 LEGS = {'muc': dict(ff=(115, 226, 428), fn=(226, 350, 430), hf=(365, 480, 430), hn=(480, 600, 425)),
         'bo': dict(ff=(110, 218, 425), fn=(218, 345, 430), hf=(360, 470, 432), hn=(470, 600, 425)),
-        'su': dict(ff=(110, 212, 440), fn=(212, 320, 452), hf=(385, 478, 438), hn=(478, 600, 432))}[who]
-TAIL = (560, 232)
+        'su': dict(ff=(125, 212, 451), fn=(198, 310, 465), hf=(415, 531, 456), hn=(531, 645, 456))}[who]
+TAIL = (580, 245) if who == 'su' else (560, 232)
 PAD = 170
 
 
@@ -44,7 +44,7 @@ def rig():
     for n, (x0, x1, y) in LEGS.items():
         x0, x1, y = x0 + PAD, x1 + PAD, y + PAD; lab, c = nd.label((f[..., 3] > 30) & (xx >= x0) & (xx < x1) & (yy >= y)); leg = lab == 1 + np.argmax(nd.sum(lab > 0, lab, range(1, c + 1)))
         top = np.where(leg[y + 12])[0]; side = np.clip((xx - top[0]) / 6, 0, 1) * np.clip((top[-1] - xx) / 6, 0, 1); near = cv2.dilate(leg.astype(np.uint8), np.ones((5, 5))).astype(np.float32)
-        hole = np.maximum(hole, near * np.clip((yy - y) / 12, 0, 1)); low = near * (yy >= y + 12)
+        hole = np.maximum(hole, near * np.clip((yy - y) / (3 if who == 'su' and n[0] == 'f' else 12), 0, 1)); low = near * (yy >= y + 12)
         legs[n] = (f * np.maximum(low, side * np.clip((yy - y + 62) / 14, 0, 1) * (yy < y + 12))[..., None], ((top[0] + top[-1]) / 2, y - 45.0))
     body = f * (1 - hole[..., None]); lab, c = nd.label(body[..., 3] > 8); main = lab == 1 + np.argmax(nd.sum(lab > 0, lab, range(1, c + 1)))
     return body * cv2.dilate(main.astype(np.uint8), np.ones((3, 3)))[..., None], legs      # bỏ mẩu lông vụn rời khỏi thân

@@ -2,6 +2,10 @@
 
 Bản mới nhất ở trên cùng. Tải tại [trang phát hành](https://github.com/leolionart/dock-studio/releases).
 
+## 1.3.3 (02/01/2027)
+
+- Mèo áo hoa (Su) vẽ lại theo dáng mèo ta: thon, chân dài, mặt nhỏ, tai cao, vẫn mặc áo rồng.
+
 ## 1.3.2 (01/01/2027)
 
 - Thú đi dạo hai bên dock: thỉnh thoảng nhảy xuống, đi sát mép dưới màn hình rồi nhảy lên lại. Kéo thả thú ra đó cũng được, trò chơi diễn ra ngay chỗ nó đứng. Tắt được trong Cài đặt.
